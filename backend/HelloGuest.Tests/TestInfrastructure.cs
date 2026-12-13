@@ -29,7 +29,8 @@ public sealed class MutableTestClock : IDateTimeProvider
 
 public sealed class HelloGuestTestFactory : WebApplicationFactory<ApiEntryPoint>, IAsyncLifetime
 {
-    private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"helloguest-test-{Guid.NewGuid():N}.db");
+    private readonly string _uploadsRoot = Path.Combine(Path.GetTempPath(), "helloguest-test-uploads-" + Guid.NewGuid().ToString("N"));
     public MutableTestClock Clock { get; } = new();
 
     public Guid RestaurantAId { get; private set; }
@@ -49,6 +50,7 @@ public sealed class HelloGuestTestFactory : WebApplicationFactory<ApiEntryPoint>
         builder.UseSetting("QrSecurity:HmacKey", "TEST_ONLY_QR_HMAC_KEY_AT_LEAST_32_CHARS_LONG");
         builder.UseSetting("Auth:CookieSecure", "false");
         builder.UseSetting("RateLimiting:AuthPerMinute", "500");
+        builder.UseSetting("Storage:UploadsRoot", _uploadsRoot);
 
         builder.ConfigureServices(services =>
         {
@@ -60,7 +62,7 @@ public sealed class HelloGuestTestFactory : WebApplicationFactory<ApiEntryPoint>
 
             services.AddDbContext<AppDbContext>((sp, options) =>
             {
-                options.UseSqlite(_connection)
+                options.UseSqlite($"Data Source={_dbPath};Pooling=False")
                     .UseSnakeCaseNamingConvention()
                     .AddInterceptors(sp.GetRequiredService<TenantWriteGuardInterceptor>());
             });
@@ -69,10 +71,10 @@ public sealed class HelloGuestTestFactory : WebApplicationFactory<ApiEntryPoint>
 
     public async Task InitializeAsync()
     {
-        await _connection.OpenAsync();
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await db.Database.EnsureCreatedAsync();
+        await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;");
 
         var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
         await seeder.SeedAsync(seedPilotRestaurant: false);
@@ -134,6 +136,15 @@ public sealed class HelloGuestTestFactory : WebApplicationFactory<ApiEntryPoint>
             PasswordHash = hasher.HashPassword("TestPass@123"),
             IsActive = true
         };
+        var superAdmin = new User
+        {
+            Email = "superadmin@test.in",
+            NormalizedEmail = "SUPERADMIN@TEST.IN",
+            FullName = "Super Admin",
+            PasswordHash = hasher.HashPassword("TestPass@123"),
+            IsSuperAdmin = true,
+            IsActive = true
+        };
 
         var rewardA = new BirthdayReward
         {
@@ -150,7 +161,7 @@ public sealed class HelloGuestTestFactory : WebApplicationFactory<ApiEntryPoint>
 
         db.AddRange(
             restA, branchA, restB, branchB,
-            ownerA, staffA, ownerB,
+            ownerA, staffA, ownerB, superAdmin,
             new RestaurantUser { Restaurant = restA, User = ownerA, Role = ownerRole },
             new RestaurantUser { Restaurant = restA, User = staffA, Role = staffRole },
             new RestaurantUser { Restaurant = restB, User = ownerB, Role = ownerRole },
@@ -168,8 +179,19 @@ public sealed class HelloGuestTestFactory : WebApplicationFactory<ApiEntryPoint>
 
     public new async Task DisposeAsync()
     {
-        await _connection.DisposeAsync();
         await base.DisposeAsync();
+        SqliteConnection.ClearAllPools();
+        foreach (var path in new[] { _dbPath, $"{_dbPath}-wal", $"{_dbPath}-shm" })
+        {
+            if (File.Exists(path))
+            {
+                try { File.Delete(path); } catch { }
+            }
+        }
+        if (Directory.Exists(_uploadsRoot))
+        {
+            try { Directory.Delete(_uploadsRoot, true); } catch { }
+        }
     }
 
     public async Task<(HttpClient Client, AuthTokenResponse Session, string RefreshCookie)> CreateAuthenticatedClientAsync(

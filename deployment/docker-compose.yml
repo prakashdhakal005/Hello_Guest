@@ -38,6 +38,9 @@ services:
       QrSecurity__HmacKey: ${QR_HMAC_KEY}
       Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN}
       Auth__CookieSecure: ${COOKIE_SECURE:-true}
+      Storage__UploadsRoot: /app/uploads
+    volumes:
+      - helloguest_uploads:/app/uploads
     networks:
       - internal
     healthcheck:
@@ -107,9 +110,29 @@ services:
         max-size: "20m"
         max-file: "5"
 
+  pgadmin:
+    image: dpage/pgadmin4:9
+    profiles: ["tools"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@helloguest.in}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
+    ports:
+      - "127.0.0.1:5050:80"
+    volumes:
+      - helloguest_pgadmin:/var/lib/pgadmin
+      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
+    networks:
+      - internal
+
 networks:
   internal:
     driver: bridge
 
 volumes:
   helloguest_pgdata:
+  helloguest_uploads:
+  helloguest_pgadmin:

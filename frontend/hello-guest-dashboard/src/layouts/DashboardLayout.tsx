@@ -147,6 +147,13 @@ export function DashboardLayout() {
             <IconButton edge="start" onClick={() => setMobileOpen(!mobileOpen)} sx={{ display: { md: 'none' } }}>
               <MenuIcon />
             </IconButton>
+            {user?.activeRestaurantLogoUrl && (
+              <Avatar
+                src={user.activeRestaurantLogoUrl}
+                alt={user.activeRestaurantName ?? 'Restaurant'}
+                sx={{ width: 32, height: 32 }}
+              />
+            )}
             <Box>
               <Typography variant="subtitle1" fontWeight={700} noWrap>
                 {user?.activeRestaurantName ?? 'Hello Guest Platform'}

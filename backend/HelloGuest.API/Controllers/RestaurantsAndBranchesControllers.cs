@@ -30,6 +30,20 @@ public sealed class RestaurantsController : ControllerBase
         await validator.ValidateAndThrowAsync(request, ct);
         return Ok(await _service.UpdateCurrentAsync(request, ct));
     }
+
+    [HttpPost("current/logo")]
+    [Authorize(Policy = Permissions.RestaurantManage)]
+    [RequestSizeLimit(2 * 1024 * 1024)]
+    public async Task<ActionResult<RestaurantProfileDto>> UploadLogo(IFormFile file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(new { code = "FILE_REQUIRED", message = "Please select an image file." });
+        }
+
+        await using var stream = file.OpenReadStream();
+        return Ok(await _service.UpdateLogoAsync(stream, file.FileName, ct));
+    }
 }
 
 [ApiController]

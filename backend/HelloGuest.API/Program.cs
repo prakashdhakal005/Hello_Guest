@@ -1,11 +1,14 @@
 using System.Text;
 using System.Threading.RateLimiting;
 using FluentValidation;
+using Hangfire;
+using Hangfire.PostgreSql;
 using HelloGuest.API.Authorization;
 using HelloGuest.API.Middleware;
 using HelloGuest.Application.Common.Abstractions;
 using HelloGuest.Application.Modules.Auth;
 using HelloGuest.Infrastructure;
+using HelloGuest.Infrastructure.Logging;
 using HelloGuest.Infrastructure.Persistence;
 using HelloGuest.Infrastructure.Persistence.Seed;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -18,13 +21,28 @@ using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var dbLogSink = new DatabaseLogSink();
+builder.Services.AddSingleton(dbLogSink);
+
 builder.Host.UseSerilog((ctx, lc) => lc
     .ReadFrom.Configuration(ctx.Configuration)
     .Enrich.FromLogContext()
-    .WriteTo.Console());
+    .WriteTo.Console()
+    .WriteTo.Sink(dbLogSink));
 
 var useCustomTestDb = builder.Configuration.GetValue("Testing:SkipDefaultPostgresRegistration", false);
 builder.Services.AddHelloGuestCore(builder.Configuration, configurePostgresDb: !useCustomTestDb);
+
+if (!useCustomTestDb)
+{
+    var conn = builder.Configuration.GetConnectionString("DefaultConnection")
+        ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is required.");
+    builder.Services.AddHangfire(config => config
+        .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+        .UseSimpleAssemblyNameTypeSerializer()
+        .UseRecommendedSerializerSettings()
+        .UsePostgreSqlStorage(c => c.UseNpgsqlConnection(conn)));
+}
 
 builder.Services.AddScoped<HttpCurrentUser>();
 builder.Services.AddScoped<ICurrentUser>(sp => sp.GetRequiredService<HttpCurrentUser>());
@@ -116,6 +134,7 @@ builder.Services.AddSwaggerGen(c =>
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
+dbLogSink.AttachScopeFactory(app.Services.GetRequiredService<IServiceScopeFactory>());
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
@@ -131,6 +150,16 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseAuthorization();
+
+if (!useCustomTestDb)
+{
+    app.UseHangfireDashboard("/hangfire", new DashboardOptions
+    {
+        DashboardTitle = "Hello Guest — Background Jobs",
+        Authorization = [new SuperAdminHangfireAuthFilter()],
+        IgnoreAntiforgeryToken = false
+    });
+}
 
 app.MapHealthChecks("/health/live").AllowAnonymous();
 app.MapGet("/health/ready", async (AppDbContext db, CancellationToken ct) =>

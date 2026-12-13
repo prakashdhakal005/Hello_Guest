@@ -41,6 +41,7 @@ public sealed class AppDbContext : DbContext, IAppDbContext
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<BirthdayReminderDispatch> BirthdayReminderDispatches => Set<BirthdayReminderDispatch>();
     public DbSet<StaffFeedback> StaffFeedbacks => Set<StaffFeedback>();
+    public DbSet<SystemLog> SystemLogs => Set<SystemLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

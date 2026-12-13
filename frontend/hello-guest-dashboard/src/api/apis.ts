@@ -17,6 +17,7 @@ import type {
   RestaurantProfile,
   StaffFeedbackItem,
   StaffMember,
+  SystemLogItem,
   VisitListItem
 } from './types';
 
@@ -169,6 +170,15 @@ export const settingsApi = {
     birthdayGreetingHourLocal: number;
     requireDobOnRegistration: boolean;
   }) => apiClient.put<RestaurantProfile>('/restaurants/current', payload).then((r) => r.data),
+  uploadLogo: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiClient
+      .post<RestaurantProfile>('/restaurants/current/logo', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      })
+      .then((r) => r.data);
+  },
   listBranches: () => apiClient.get<BranchItem[]>('/branches').then((r) => r.data),
   createBranch: (payload: Omit<BranchItem, 'id' | 'phoneE164'> & { phone?: string | null }) =>
     apiClient.post<BranchItem>('/branches', payload).then((r) => r.data),
@@ -205,8 +215,21 @@ export const adminApi = {
     ownerPassword: string;
     planCode: string;
   }) => apiClient.post<PlatformRestaurant>('/admin/restaurants', payload).then((r) => r.data),
+  uploadLogo: (restaurantId: string, file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiClient
+      .post<{ logoUrl: string }>(`/admin/restaurants/${restaurantId}/logo`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      })
+      .then((r) => r.data);
+  },
   setStatus: (id: string, status: number) =>
-    apiClient.patch(`/admin/restaurants/${id}/status`, { status })
+    apiClient.patch(`/admin/restaurants/${id}/status`, { status }),
+  getLogs: (params: { level?: string; search?: string; page?: number; pageSize?: number }) =>
+    apiClient.get<PagedResult<SystemLogItem>>('/admin/logs', { params }).then((r) => r.data),
+  createHangfireSession: () =>
+    apiClient.post<{ dashboardUrl: string; expiresAtUtc: string }>('/admin/hangfire-session').then((r) => r.data)
 };
 
 export const reportsApi = {
@@ -221,5 +244,7 @@ export const reportsApi = {
     overallRating: number;
     easeOfUseRating?: number | null;
     comment?: string | null;
-  }) => apiClient.post<StaffFeedbackItem>('/reports/staff-feedback', payload).then((r) => r.data)
+  }) => apiClient.post<StaffFeedbackItem>('/reports/staff-feedback', payload).then((r) => r.data),
+  getTenantLogs: (params: { level?: string; search?: string; page?: number; pageSize?: number }) =>
+    apiClient.get<PagedResult<SystemLogItem>>('/reports/logs', { params }).then((r) => r.data)
 };

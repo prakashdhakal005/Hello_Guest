@@ -1,4 +1,5 @@
 using FluentValidation;
+using HelloGuest.Application.Common.Models;
 using HelloGuest.Application.Common.Security;
 using HelloGuest.Application.Modules.Reports;
 using Microsoft.AspNetCore.Authorization;
@@ -12,8 +13,13 @@ namespace HelloGuest.API.Controllers;
 public sealed class ReportsController : ControllerBase
 {
     private readonly IPilotAnalyticsService _service;
+    private readonly ISystemLogQueryService _logs;
 
-    public ReportsController(IPilotAnalyticsService service) => _service = service;
+    public ReportsController(IPilotAnalyticsService service, ISystemLogQueryService logs)
+    {
+        _service = service;
+        _logs = logs;
+    }
 
     [HttpGet("pilot-kpis")]
     [Authorize(Policy = Permissions.DashboardRead)]
@@ -34,4 +40,16 @@ public sealed class ReportsController : ControllerBase
         var created = await _service.SubmitStaffFeedbackAsync(request, ct);
         return Created(string.Empty, created);
     }
+
+    [HttpGet("logs")]
+    [Authorize(Policy = Permissions.ReportsRead)]
+    public async Task<ActionResult<PagedResult<SystemLogDto>>> GetTenantLogs(
+        [FromQuery] string? level,
+        [FromQuery] string? eventName,
+        [FromQuery] string? search,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 30,
+        CancellationToken ct = default) =>
+        Ok(await _logs.QueryForTenantAsync(
+            new SystemLogQuery(level, eventName, search, null, page, pageSize), ct));
 }

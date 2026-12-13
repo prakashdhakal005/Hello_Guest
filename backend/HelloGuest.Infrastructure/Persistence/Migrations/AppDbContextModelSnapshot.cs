@@ -733,6 +733,84 @@ namespace HelloGuest.Infrastructure.Persistence.Migrations
                     b.ToTable("subscription_plans", (string)null);
                 });
 
+            modelBuilder.Entity("HelloGuest.Domain.Entities.Platform.SystemLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("EventName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("event_name");
+
+                    b.Property<string>("Exception")
+                        .HasColumnType("text")
+                        .HasColumnName("exception");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("level");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("message");
+
+                    b.Property<string>("PropertiesJson")
+                        .HasColumnType("text")
+                        .HasColumnName("properties_json");
+
+                    b.Property<string>("RequestPath")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("request_path");
+
+                    b.Property<Guid?>("RestaurantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("restaurant_id");
+
+                    b.Property<string>("SourceContext")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("source_context");
+
+                    b.Property<int?>("StatusCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("status_code");
+
+                    b.Property<DateTime>("TimestampUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("timestamp_utc");
+
+                    b.Property<string>("TraceId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("trace_id");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_system_logs");
+
+                    b.HasIndex("TimestampUtc")
+                        .HasDatabaseName("ix_system_logs_timestamp_utc");
+
+                    b.HasIndex("Level", "TimestampUtc")
+                        .HasDatabaseName("ix_system_logs_level_timestamp_utc");
+
+                    b.HasIndex("RestaurantId", "TimestampUtc")
+                        .HasDatabaseName("ix_system_logs_restaurant_id_timestamp_utc");
+
+                    b.ToTable("system_logs", (string)null);
+                });
+
             modelBuilder.Entity("HelloGuest.Domain.Entities.Rewards.BirthdayRedemption", b =>
                 {
                     b.Property<Guid>("Id")

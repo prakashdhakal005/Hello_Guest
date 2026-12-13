@@ -19,6 +19,7 @@ export interface AuthUser {
   isSuperAdmin: boolean;
   activeRestaurantId: string | null;
   activeRestaurantName: string | null;
+  activeRestaurantLogoUrl: string | null;
   timezone: string | null;
   roleName: string | null;
   permissions: string[];
@@ -217,12 +218,28 @@ export interface PlatformRestaurant {
   id: string;
   name: string;
   slug: string;
+  logoUrl: string | null;
   email: string;
   city: string;
   status: string;
   planName: string;
   guestCount: number;
   createdAtUtc: string;
+}
+
+export interface SystemLogItem {
+  id: string;
+  timestampUtc: string;
+  level: string;
+  message: string;
+  exception: string | null;
+  sourceContext: string | null;
+  eventName: string | null;
+  traceId: string | null;
+  restaurantId: string | null;
+  userId: string | null;
+  requestPath: string | null;
+  statusCode: number | null;
 }
 
 export interface GuestImportRowError {

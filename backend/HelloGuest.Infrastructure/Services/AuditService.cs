@@ -1,6 +1,7 @@
 using System.Text.Json;
 using HelloGuest.Application.Common.Abstractions;
 using HelloGuest.Domain.Entities.Platform;
+using Microsoft.Extensions.Logging;
 
 namespace HelloGuest.Infrastructure.Services;
 
@@ -10,17 +11,20 @@ public sealed class AuditService : IAuditService
     private readonly ICurrentUser _currentUser;
     private readonly ITenantContext _tenantContext;
     private readonly IDateTimeProvider _clock;
+    private readonly ILogger<AuditService> _logger;
 
     public AuditService(
         IAppDbContext db,
         ICurrentUser currentUser,
         ITenantContext tenantContext,
-        IDateTimeProvider clock)
+        IDateTimeProvider clock,
+        ILogger<AuditService> logger)
     {
         _db = db;
         _currentUser = currentUser;
         _tenantContext = tenantContext;
         _clock = clock;
+        _logger = logger;
     }
 
     public void Record(
@@ -30,9 +34,11 @@ public sealed class AuditService : IAuditService
         object? metadata = null,
         Guid? restaurantIdOverride = null)
     {
+        var restaurantId = restaurantIdOverride ?? _tenantContext.RestaurantId;
+
         _db.AuditLogs.Add(new AuditLog
         {
-            RestaurantId = restaurantIdOverride ?? _tenantContext.RestaurantId,
+            RestaurantId = restaurantId,
             ActorUserId = _currentUser.UserId,
             Action = action,
             EntityType = entityType,
@@ -41,5 +47,13 @@ public sealed class AuditService : IAuditService
             IpAddress = _currentUser.IpAddress,
             CreatedAtUtc = _clock.UtcNow
         });
+
+        _logger.LogInformation(
+            "Event {EventName} on {EntityType} ({EntityId}) for Restaurant {RestaurantId} by User {UserId}",
+            action,
+            entityType,
+            entityId ?? "-",
+            restaurantId,
+            _currentUser.UserId);
     }
 }

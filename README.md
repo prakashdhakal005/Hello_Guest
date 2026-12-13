@@ -29,10 +29,12 @@ HelloGuest/
    ```bash
    cp deployment/.env.example deployment/.env
    ```
-2. Start PostgreSQL via Docker Compose:
+2. Start PostgreSQL and pgAdmin 4 via Docker Compose:
    ```bash
-   docker compose -f deployment/docker-compose.dev.yml up -d postgres
+   docker compose -f deployment/docker-compose.dev.yml up -d
    ```
+   - PostgreSQL runs on `127.0.0.1:5432`
+   - pgAdmin 4 UI runs on `http://localhost:5050` (with **Hello Guest PostgreSQL** pre-registered)
 3. Run backend API and Worker:
    ```bash
    dotnet restore backend/HelloGuest.sln

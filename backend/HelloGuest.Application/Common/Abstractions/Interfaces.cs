@@ -32,6 +32,7 @@ public interface IAppDbContext
     DbSet<AuditLog> AuditLogs { get; }
     DbSet<BirthdayReminderDispatch> BirthdayReminderDispatches { get; }
     DbSet<StaffFeedback> StaffFeedbacks { get; }
+    DbSet<SystemLog> SystemLogs { get; }
 
     DatabaseFacade Database { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

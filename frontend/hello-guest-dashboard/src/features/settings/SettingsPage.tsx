@@ -1,4 +1,5 @@
 import {
+  Avatar,
   Box,
   Button,
   Card,
@@ -23,19 +24,26 @@ import {
   TextField,
   Typography
 } from '@mui/material';
+import UploadFileIcon from '@mui/icons-material/UploadFile';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { settingsApi } from '../../api/apis';
+import { reportsApi, settingsApi } from '../../api/apis';
 import { getApiErrorMessage } from '../../api/client';
 import { PageHeader } from '../../components/PageFeedback';
 import { useAuthStore } from '../../stores/authStore';
 import { useUiStore } from '../../stores/uiStore';
+import { formatDateTime } from '../../utils/formatters';
 
 export function SettingsPage() {
   const [tab, setTab] = useState(0);
+  const [logLevel, setLogLevel] = useState('');
   const queryClient = useQueryClient();
   const showToast = useUiStore((s) => s.showToast);
-  const perms = new Set(useAuthStore((s) => s.user?.permissions ?? []));
+  const user = useAuthStore((s) => s.user);
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const setSession = useAuthStore((s) => s.setSession);
+  const timezone = user?.timezone ?? 'Asia/Kolkata';
+  const perms = new Set(user?.permissions ?? []);
 
   const { data: restaurant } = useQuery({ queryKey: ['restaurant-current'], queryFn: settingsApi.getRestaurant });
   const { data: branches } = useQuery({ queryKey: ['branches'], queryFn: settingsApi.listBranches });
@@ -43,6 +51,11 @@ export function SettingsPage() {
     queryKey: ['staff'],
     queryFn: settingsApi.listStaff,
     enabled: perms.has('staff.manage')
+  });
+  const { data: tenantLogs } = useQuery({
+    queryKey: ['tenant-logs', logLevel],
+    queryFn: () => reportsApi.getTenantLogs({ level: logLevel || undefined, pageSize: 30 }),
+    enabled: perms.has('reports.read') && tab === 3
   });
 
   const [profileForm, setProfileForm] = useState({
@@ -84,6 +97,18 @@ export function SettingsPage() {
     onError: (err) => showToast(getApiErrorMessage(err), 'error')
   });
 
+  const uploadLogoMutation = useMutation({
+    mutationFn: (file: File) => settingsApi.uploadLogo(file),
+    onSuccess: (updated) => {
+      queryClient.invalidateQueries({ queryKey: ['restaurant-current'] });
+      if (user && accessToken) {
+        setSession(accessToken, { ...user, activeRestaurantLogoUrl: updated.logoUrl });
+      }
+      showToast('Restaurant logo updated');
+    },
+    onError: (err) => showToast(getApiErrorMessage(err), 'error')
+  });
+
   const [branchDialog, setBranchDialog] = useState(false);
   const [branchForm, setBranchForm] = useState({ name: '', code: '', city: 'Mumbai', addressLine: '', isDefault: false });
   const createBranchMutation = useMutation({
@@ -110,17 +135,57 @@ export function SettingsPage() {
 
   return (
     <Box>
-      <PageHeader title="Restaurant Settings" subtitle="Manage profile, branches, and team access" />
+      <PageHeader title="Restaurant Settings" subtitle="Manage profile, branding logo, branches, team access, and event logs" />
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3 }}>
-        <Tab label="Profile & Rules" />
-        <Tab label="Branches" />
-        {perms.has('staff.manage') && <Tab label="Staff & Roles" />}
+        <Tab label="Profile & Rules" value={0} />
+        <Tab label="Branches" value={1} />
+        {perms.has('staff.manage') && <Tab label="Staff & Roles" value={2} />}
+        {perms.has('reports.read') && <Tab label="Event & Error Logs" value={3} />}
       </Tabs>
 
       {tab === 0 && (
         <Card>
           <CardContent>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} alignItems={{ sm: 'center' }} sx={{ mb: 3 }}>
+              <Avatar
+                src={restaurant?.logoUrl ?? undefined}
+                alt={restaurant?.name ?? 'Logo'}
+                sx={{ width: 72, height: 72, bgcolor: 'primary.main', fontSize: 26, fontWeight: 700 }}
+              >
+                {restaurant?.name?.slice(0, 1).toUpperCase() ?? 'R'}
+              </Avatar>
+              <Box>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  Restaurant Logo
+                </Typography>
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+                  PNG, JPG, or WebP up to 2 MB. Displayed in the dashboard and branding.
+                </Typography>
+                {perms.has('restaurant.manage') && (
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    component="label"
+                    startIcon={<UploadFileIcon />}
+                    disabled={uploadLogoMutation.isPending}
+                  >
+                    {uploadLogoMutation.isPending ? 'Uploading...' : 'Upload Logo'}
+                    <input
+                      type="file"
+                      accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                      hidden
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) uploadLogoMutation.mutate(file);
+                        e.target.value = '';
+                      }}
+                    />
+                  </Button>
+                )}
+              </Box>
+            </Stack>
+
             <Grid container spacing={2} maxWidth={720}>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField label="Restaurant Name" fullWidth value={profileForm.name} onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })} />
@@ -214,6 +279,57 @@ export function SettingsPage() {
                     <TableCell>{s.email}</TableCell>
                     <TableCell><Chip size="small" label={s.roleName} variant="outlined" /></TableCell>
                     <TableCell><Chip size="small" label={s.isActive ? 'Active' : 'Disabled'} color={s.isActive ? 'success' : 'default'} /></TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
+
+      {tab === 3 && perms.has('reports.read') && (
+        <Card>
+          <CardContent>
+            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+              <Typography variant="h6">Restaurant Event &amp; Error Logs</Typography>
+              <TextField
+                select
+                size="small"
+                label="Level"
+                value={logLevel}
+                onChange={(e) => setLogLevel(e.target.value)}
+                sx={{ minWidth: 160 }}
+              >
+                <MenuItem value="">All Levels</MenuItem>
+                <MenuItem value="Information">Information</MenuItem>
+                <MenuItem value="Warning">Warning</MenuItem>
+                <MenuItem value="Error">Error</MenuItem>
+              </TextField>
+            </Stack>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Time</TableCell>
+                  <TableCell>Level</TableCell>
+                  <TableCell>Event</TableCell>
+                  <TableCell>Message</TableCell>
+                  <TableCell>Path</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {tenantLogs?.items.map((l) => (
+                  <TableRow key={l.id}>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(l.timestampUtc, timezone)}</TableCell>
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        label={l.level}
+                        color={l.level === 'Error' ? 'error' : l.level === 'Warning' ? 'warning' : 'default'}
+                      />
+                    </TableCell>
+                    <TableCell>{l.eventName ?? '—'}</TableCell>
+                    <TableCell>{l.message}</TableCell>
+                    <TableCell>{l.requestPath ?? '—'}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

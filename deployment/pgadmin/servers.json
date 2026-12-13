@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Hello Guest PostgreSQL",
+      "Group": "Servers",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "helloguest",
+      "Username": "helloguest_app",
+      "SSLMode": "prefer"
+    }
+  }
+}

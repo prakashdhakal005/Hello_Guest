@@ -293,3 +293,20 @@ public sealed class StaffFeedbackConfiguration : IEntityTypeConfiguration<StaffF
         builder.HasOne(x => x.Branch).WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.SetNull);
     }
 }
+
+public sealed class SystemLogConfiguration : IEntityTypeConfiguration<SystemLog>
+{
+    public void Configure(EntityTypeBuilder<SystemLog> builder)
+    {
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Level).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.Message).HasMaxLength(4000).IsRequired();
+        builder.Property(x => x.SourceContext).HasMaxLength(256);
+        builder.Property(x => x.EventName).HasMaxLength(128);
+        builder.Property(x => x.TraceId).HasMaxLength(64);
+        builder.Property(x => x.RequestPath).HasMaxLength(512);
+        builder.HasIndex(x => x.TimestampUtc);
+        builder.HasIndex(x => new { x.Level, x.TimestampUtc });
+        builder.HasIndex(x => new { x.RestaurantId, x.TimestampUtc });
+    }
+}

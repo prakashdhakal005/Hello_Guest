@@ -8,6 +8,7 @@ using HelloGuest.Domain.Common;
 using HelloGuest.Domain.Enums;
 using HelloGuest.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Serilog.Context;
 
 namespace HelloGuest.API.Middleware;
 
@@ -93,7 +94,13 @@ public sealed class TenantResolutionMiddleware
             }
         }
 
-        await _next(context);
+        using (LogContext.PushProperty("RestaurantId", currentUser.RestaurantId))
+        using (LogContext.PushProperty("UserId", currentUser.UserId))
+        using (LogContext.PushProperty("RequestPath", context.Request.Path.Value))
+        using (LogContext.PushProperty("TraceId", context.TraceIdentifier))
+        {
+            await _next(context);
+        }
     }
 }
 

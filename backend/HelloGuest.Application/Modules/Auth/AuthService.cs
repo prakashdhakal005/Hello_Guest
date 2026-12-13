@@ -310,6 +310,7 @@ public sealed class AuthService : IAuthService
                 true,
                 null,
                 null,
+                null,
                 "Asia/Kolkata",
                 RoleNames.SuperAdmin,
                 [Permissions.PlatformManage],
@@ -327,7 +328,7 @@ public sealed class AuthService : IAuthService
             if (user.IsSuperAdmin)
             {
                 return new AuthUserDto(
-                    user.Id, user.Email, user.FullName, true, null, null, "Asia/Kolkata",
+                    user.Id, user.Email, user.FullName, true, null, null, null, "Asia/Kolkata",
                     RoleNames.SuperAdmin, [Permissions.PlatformManage], [], restaurantDtos, []);
             }
 
@@ -374,6 +375,7 @@ public sealed class AuthService : IAuthService
             user.IsSuperAdmin,
             activeMembership.RestaurantId,
             activeMembership.Restaurant.Name,
+            activeMembership.Restaurant.LogoUrl,
             activeMembership.Restaurant.Timezone,
             activeMembership.Role.Name,
             permissions,

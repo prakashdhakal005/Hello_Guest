@@ -49,6 +49,7 @@ public static class DependencyInjection
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
         services.AddSingleton<IQrTokenService, HmacQrTokenService>();
         services.AddSingleton<IPhoneNumberService, PhoneNumberService>();
+        services.AddSingleton<ILogoStorageService, LocalLogoStorageService>();
 
         services.AddScoped<TenantContext>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
@@ -88,6 +89,7 @@ public static class DependencyInjection
         services.AddScoped<IRewardService, RewardService>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IPilotAnalyticsService, PilotAnalyticsService>();
+        services.AddScoped<ISystemLogQueryService, SystemLogQueryService>();
         services.AddScoped<IPlatformAdminService, PlatformAdminService>();
 
         return services;

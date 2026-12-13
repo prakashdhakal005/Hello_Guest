@@ -51,6 +51,7 @@ public interface IRestaurantService
 {
     Task<RestaurantProfileDto> GetCurrentAsync(CancellationToken ct);
     Task<RestaurantProfileDto> UpdateCurrentAsync(UpdateRestaurantProfileRequest request, CancellationToken ct);
+    Task<RestaurantProfileDto> UpdateLogoAsync(Stream fileStream, string fileName, CancellationToken ct);
 }
 
 public sealed class RestaurantService : IRestaurantService
@@ -58,17 +59,20 @@ public sealed class RestaurantService : IRestaurantService
     private readonly IAppDbContext _db;
     private readonly ITenantContext _tenantContext;
     private readonly IPhoneNumberService _phoneService;
+    private readonly ILogoStorageService _logoStorage;
     private readonly IAuditService _audit;
 
     public RestaurantService(
         IAppDbContext db,
         ITenantContext tenantContext,
         IPhoneNumberService phoneService,
+        ILogoStorageService logoStorage,
         IAuditService audit)
     {
         _db = db;
         _tenantContext = tenantContext;
         _phoneService = phoneService;
+        _logoStorage = logoStorage;
         _audit = audit;
     }
 
@@ -101,6 +105,19 @@ public sealed class RestaurantService : IRestaurantService
         r.RequireDobOnRegistration = request.RequireDobOnRegistration;
 
         _audit.Record("Restaurant.Updated", "Restaurant", r.Id.ToString());
+        await _db.SaveChangesAsync(ct);
+
+        return Map(r);
+    }
+
+    public async Task<RestaurantProfileDto> UpdateLogoAsync(Stream fileStream, string fileName, CancellationToken ct)
+    {
+        var restaurantId = _tenantContext.GetRequiredRestaurantId();
+        var r = await _db.Restaurants.FirstOrDefaultAsync(x => x.Id == restaurantId, ct)
+            ?? throw new NotFoundException("RESTAURANT_NOT_FOUND", "Restaurant not found.");
+
+        r.LogoUrl = await _logoStorage.SaveRestaurantLogoAsync(restaurantId, fileStream, fileName, ct);
+        _audit.Record("Restaurant.LogoUploaded", "Restaurant", r.Id.ToString(), new { r.LogoUrl });
         await _db.SaveChangesAsync(ct);
 
         return Map(r);

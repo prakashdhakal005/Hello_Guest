@@ -15,6 +15,7 @@ public sealed record AuthUserDto(
     bool IsSuperAdmin,
     Guid? ActiveRestaurantId,
     string? ActiveRestaurantName,
+    string? ActiveRestaurantLogoUrl,
     string? Timezone,
     string? RoleName,
     IReadOnlyCollection<string> Permissions,

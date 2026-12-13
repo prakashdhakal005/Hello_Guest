@@ -4,6 +4,7 @@ using HelloGuest.Application.Common.Abstractions;
 using HelloGuest.Application.Modules.Birthdays;
 using HelloGuest.Domain.Enums;
 using HelloGuest.Infrastructure;
+using HelloGuest.Infrastructure.Logging;
 using HelloGuest.Infrastructure.Persistence;
 using HelloGuest.Worker.Jobs;
 using Microsoft.EntityFrameworkCore;
@@ -11,10 +12,14 @@ using Serilog;
 
 var builder = Host.CreateApplicationBuilder(args);
 
+var dbLogSink = new DatabaseLogSink();
+builder.Services.AddSingleton(dbLogSink);
+
 builder.Services.AddSerilog((ctx, lc) => lc
     .MinimumLevel.Information()
     .Enrich.FromLogContext()
-    .WriteTo.Console());
+    .WriteTo.Console()
+    .WriteTo.Sink(dbLogSink));
 
 builder.Services.AddHelloGuestCore(builder.Configuration);
 builder.Services.AddScoped<ICurrentUser, WorkerSystemUser>();
@@ -36,6 +41,7 @@ builder.Services.AddHangfireServer(options =>
 });
 
 var host = builder.Build();
+dbLogSink.AttachScopeFactory(host.Services.GetRequiredService<IServiceScopeFactory>());
 
 using (var scope = host.Services.CreateScope())
 {

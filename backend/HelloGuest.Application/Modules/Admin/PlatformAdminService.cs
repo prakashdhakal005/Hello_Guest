@@ -14,6 +14,7 @@ public sealed record PlatformRestaurantDto(
     Guid Id,
     string Name,
     string Slug,
+    string? LogoUrl,
     string Email,
     string City,
     string Status,
@@ -53,6 +54,7 @@ public interface IPlatformAdminService
 {
     Task<IReadOnlyList<PlatformRestaurantDto>> ListRestaurantsAsync(CancellationToken ct);
     Task<PlatformRestaurantDto> CreateRestaurantAsync(CreateTenantRestaurantRequest request, CancellationToken ct);
+    Task<string> UploadRestaurantLogoAsync(Guid restaurantId, Stream fileStream, string fileName, CancellationToken ct);
     Task SetRestaurantStatusAsync(Guid restaurantId, RestaurantStatus status, CancellationToken ct);
 }
 
@@ -62,6 +64,7 @@ public sealed class PlatformAdminService : IPlatformAdminService
     private readonly IMutableTenantContext _tenantContext;
     private readonly IPasswordHasherService _passwordHasher;
     private readonly IPhoneNumberService _phoneService;
+    private readonly ILogoStorageService _logoStorage;
     private readonly IDateTimeProvider _clock;
     private readonly IAuditService _audit;
 
@@ -70,6 +73,7 @@ public sealed class PlatformAdminService : IPlatformAdminService
         IMutableTenantContext tenantContext,
         IPasswordHasherService passwordHasher,
         IPhoneNumberService phoneService,
+        ILogoStorageService logoStorage,
         IDateTimeProvider clock,
         IAuditService audit)
     {
@@ -77,6 +81,7 @@ public sealed class PlatformAdminService : IPlatformAdminService
         _tenantContext = tenantContext;
         _passwordHasher = passwordHasher;
         _phoneService = phoneService;
+        _logoStorage = logoStorage;
         _clock = clock;
         _audit = audit;
     }
@@ -104,7 +109,7 @@ public sealed class PlatformAdminService : IPlatformAdminService
         {
             var sub = activeSubs.FirstOrDefault(s => s.RestaurantId == r.Id);
             return new PlatformRestaurantDto(
-                r.Id, r.Name, r.Slug, r.Email, r.City ?? "",
+                r.Id, r.Name, r.Slug, r.LogoUrl, r.Email, r.City ?? "",
                 r.Status.ToString(), sub?.Plan.Name ?? "None",
                 guestCounts.GetValueOrDefault(r.Id, 0), r.CreatedAtUtc);
         }).ToList();
@@ -184,8 +189,21 @@ public sealed class PlatformAdminService : IPlatformAdminService
         await _db.SaveChangesAsync(ct);
 
         return new PlatformRestaurantDto(
-            restaurant.Id, restaurant.Name, restaurant.Slug, restaurant.Email,
+            restaurant.Id, restaurant.Name, restaurant.Slug, restaurant.LogoUrl, restaurant.Email,
             restaurant.City ?? "", restaurant.Status.ToString(), plan.Name, 0, restaurant.CreatedAtUtc);
+    }
+
+    public async Task<string> UploadRestaurantLogoAsync(Guid restaurantId, Stream fileStream, string fileName, CancellationToken ct)
+    {
+        _tenantContext.SetSuperAdminScope();
+        var restaurant = await _db.Restaurants.FirstOrDefaultAsync(r => r.Id == restaurantId, ct)
+            ?? throw new NotFoundException("RESTAURANT_NOT_FOUND", "Restaurant not found.");
+
+        restaurant.LogoUrl = await _logoStorage.SaveRestaurantLogoAsync(restaurantId, fileStream, fileName, ct);
+        _audit.Record("Platform.RestaurantLogoUploaded", nameof(Restaurant), restaurant.Id.ToString(), new { restaurant.LogoUrl }, restaurant.Id);
+        await _db.SaveChangesAsync(ct);
+
+        return restaurant.LogoUrl;
     }
 
     public async Task SetRestaurantStatusAsync(Guid restaurantId, RestaurantStatus status, CancellationToken ct)
