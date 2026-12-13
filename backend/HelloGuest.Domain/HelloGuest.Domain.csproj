@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>HelloGuest.Domain</AssemblyName>
+    <RootNamespace>HelloGuest.Domain</RootNamespace>
+  </PropertyGroup>
+</Project>

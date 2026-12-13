@@ -1,0 +1,37 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.cache
+.vs/
+TestResults/
+*.trx
+*.coverage
+
+# Node / Frontend
+node_modules/
+dist/
+dist-ssr/
+*.local
+.vite/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.*.local.json
+*.pfx
+*.key
+*.pem
+
+# Backups & Logs
+deployment/backups/*.sql
+deployment/backups/*.dump
+deployment/backups/*.gpg
+logs/
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: helloguest-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-helloguest}
+      POSTGRES_USER: ${POSTGRES_USER:-helloguest_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_only_postgres_pw}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - helloguest_pgdata_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-helloguest_app} -d ${POSTGRES_DB:-helloguest}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  helloguest_pgdata_dev:

@@ -1,0 +1,20 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+COPY Directory.Build.props ./
+COPY HelloGuest.Domain/HelloGuest.Domain.csproj HelloGuest.Domain/
+COPY HelloGuest.Application/HelloGuest.Application.csproj HelloGuest.Application/
+COPY HelloGuest.Infrastructure/HelloGuest.Infrastructure.csproj HelloGuest.Infrastructure/
+COPY HelloGuest.API/HelloGuest.API.csproj HelloGuest.API/
+RUN dotnet restore HelloGuest.API/HelloGuest.API.csproj
+
+COPY . .
+RUN dotnet publish HelloGuest.API/HelloGuest.API.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends wget && rm -rf /var/lib/apt/lists/*
+USER $APP_UID
+COPY --from=build /app/publish .
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "HelloGuest.API.dll"]
