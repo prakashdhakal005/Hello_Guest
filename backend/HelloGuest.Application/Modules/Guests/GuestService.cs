@@ -121,6 +121,15 @@ public sealed class UpdateGuestValidator : AbstractValidator<UpdateGuestRequest>
     }
 }
 
+public sealed record GuestImportRowError(int RowNumber, string RawPhone, string Reason);
+
+public sealed record GuestImportResultDto(
+    int TotalRows,
+    int ImportedCount,
+    int SkippedDuplicateCount,
+    int ErrorCount,
+    IReadOnlyList<GuestImportRowError> Errors);
+
 public interface IGuestService
 {
     Task<GuestDetailDto> RegisterAsync(RegisterGuestRequest request, CancellationToken ct);
@@ -129,6 +138,7 @@ public interface IGuestService
     Task<GuestDetailDto> GetByIdAsync(Guid guestId, CancellationToken ct);
     Task<GuestSummaryDto?> LookupAsync(string term, CancellationToken ct);
     Task<byte[]> ExportCsvAsync(CancellationToken ct);
+    Task<GuestImportResultDto> ImportCsvAsync(Stream csvStream, Guid? branchId, CancellationToken ct);
 }
 
 public sealed class GuestService : IGuestService
@@ -425,6 +435,176 @@ public sealed class GuestService : IGuestService
         }
 
         return Encoding.UTF8.GetBytes(sb.ToString());
+    }
+
+    public async Task<GuestImportResultDto> ImportCsvAsync(Stream csvStream, Guid? branchId, CancellationToken ct)
+    {
+        const int maxRows = 1000;
+        var restaurantId = _tenantContext.GetRequiredRestaurantId();
+        var resolvedBranchId = await ResolveBranchIdAsync(branchId, ct);
+        var utcNow = _clock.UtcNow;
+
+        using var reader = new StreamReader(csvStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+        var headerLine = await reader.ReadLineAsync(ct);
+        if (string.IsNullOrWhiteSpace(headerLine))
+        {
+            throw new DomainException("EMPTY_CSV", "Uploaded CSV file is empty.", 400);
+        }
+
+        var existingPhones = (await _db.Guests.IgnoreQueryFilters().AsNoTracking()
+            .Where(g => g.RestaurantId == restaurantId && g.DeletedAtUtc == null)
+            .Select(g => g.PhoneE164)
+            .ToListAsync(ct))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var existingCodes = (await _db.Guests.IgnoreQueryFilters().AsNoTracking()
+            .Where(g => g.RestaurantId == restaurantId)
+            .Select(g => g.GuestCode)
+            .ToListAsync(ct))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var errors = new List<GuestImportRowError>();
+        var imported = 0;
+        var skippedDuplicates = 0;
+        var totalRows = 0;
+
+        string? line;
+        var rowNumber = 1;
+        while ((line = await reader.ReadLineAsync(ct)) is not null)
+        {
+            rowNumber++;
+            if (string.IsNullOrWhiteSpace(line)) continue;
+
+            totalRows++;
+            if (totalRows > maxRows)
+            {
+                throw new DomainException("CSV_ROW_LIMIT_EXCEEDED", $"CSV import is limited to {maxRows} rows per upload.", 400);
+            }
+
+            var cols = ParseCsvRow(line);
+            if (cols.Count < 2)
+            {
+                errors.Add(new GuestImportRowError(rowNumber, "", "Row must include at least FullName and Phone."));
+                continue;
+            }
+
+            var fullName = cols[0].Trim();
+            var rawPhone = cols[1].Trim();
+            if (string.IsNullOrWhiteSpace(fullName) || fullName.Length > 150)
+            {
+                errors.Add(new GuestImportRowError(rowNumber, rawPhone, "FullName is required (max 150 chars)."));
+                continue;
+            }
+
+            if (!_phoneService.TryNormalizeToE164(rawPhone, out var phoneE164))
+            {
+                errors.Add(new GuestImportRowError(rowNumber, rawPhone, "Invalid mobile / WhatsApp number."));
+                continue;
+            }
+
+            if (!existingPhones.Add(phoneE164))
+            {
+                skippedDuplicates++;
+                continue;
+            }
+
+            DateOnly? dob = null;
+            if (cols.Count > 2 && !string.IsNullOrWhiteSpace(cols[2]))
+            {
+                if (!DateOnly.TryParse(cols[2].Trim(), out var parsedDob) || parsedDob > DateOnly.FromDateTime(utcNow.AddDays(1)))
+                {
+                    existingPhones.Remove(phoneE164);
+                    errors.Add(new GuestImportRowError(rowNumber, rawPhone, "Invalid DateOfBirth (expected yyyy-MM-dd)."));
+                    continue;
+                }
+                dob = parsedDob;
+            }
+
+            var email = cols.Count > 3 && !string.IsNullOrWhiteSpace(cols[3]) ? cols[3].Trim() : null;
+            var preferences = cols.Count > 4 && !string.IsNullOrWhiteSpace(cols[4]) ? cols[4].Trim() : null;
+            var whatsAppOptIn = cols.Count > 5 && bool.TryParse(cols[5].Trim(), out var wa) && wa;
+            var marketingOptIn = cols.Count > 6 && bool.TryParse(cols[6].Trim(), out var mk) && mk;
+
+            string code;
+            do
+            {
+                code = GenerateGuestCode();
+            } while (!existingCodes.Add(code));
+
+            var guest = new Guest
+            {
+                RestaurantId = restaurantId,
+                RegisteredBranchId = resolvedBranchId,
+                GuestCode = code,
+                FullName = fullName,
+                PhoneE164 = phoneE164,
+                Email = email,
+                Preferences = preferences,
+                WhatsAppOptIn = whatsAppOptIn,
+                MarketingOptIn = marketingOptIn,
+                ConsentCapturedAtUtc = (whatsAppOptIn || marketingOptIn) ? utcNow : null,
+                ConsentSource = ConsentSource.Import,
+                PrivacyNoticeVersion = "v1.0",
+                Status = GuestStatus.Active
+            };
+            guest.SetBirthday(dob);
+
+            _db.Guests.Add(guest);
+            _db.GuestQrTokens.Add(new GuestQrToken
+            {
+                RestaurantId = restaurantId,
+                Guest = guest,
+                TokenVersion = 1,
+                Status = QrTokenStatus.Active,
+                IssuedAtUtc = utcNow
+            });
+
+            imported++;
+        }
+
+        if (imported > 0)
+        {
+            _audit.Record("Guest.CsvImported", nameof(Guest), null, new { imported, skippedDuplicates, errors = errors.Count });
+            await _db.SaveChangesAsync(ct);
+        }
+
+        return new GuestImportResultDto(totalRows, imported, skippedDuplicates, errors.Count, errors);
+    }
+
+    private static List<string> ParseCsvRow(string line)
+    {
+        var result = new List<string>();
+        var current = new StringBuilder();
+        var inQuotes = false;
+
+        for (var i = 0; i < line.Length; i++)
+        {
+            var ch = line[i];
+            if (ch == '"')
+            {
+                if (inQuotes && i + 1 < line.Length && line[i + 1] == '"')
+                {
+                    current.Append('"');
+                    i++;
+                }
+                else
+                {
+                    inQuotes = !inQuotes;
+                }
+            }
+            else if (ch == ',' && !inQuotes)
+            {
+                result.Add(current.ToString());
+                current.Clear();
+            }
+            else
+            {
+                current.Append(ch);
+            }
+        }
+
+        result.Add(current.ToString());
+        return result;
     }
 
     private async Task<Guid?> ResolveBranchIdAsync(Guid? requestedBranchId, CancellationToken ct)

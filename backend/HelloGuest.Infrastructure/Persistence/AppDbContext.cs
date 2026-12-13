@@ -40,6 +40,7 @@ public sealed class AppDbContext : DbContext, IAppDbContext
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<BirthdayReminderDispatch> BirthdayReminderDispatches => Set<BirthdayReminderDispatch>();
+    public DbSet<StaffFeedback> StaffFeedbacks => Set<StaffFeedback>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -74,6 +75,9 @@ public sealed class AppDbContext : DbContext, IAppDbContext
             _tenantContext.IsSuperAdminScope || (_tenantContext.RestaurantId != null && e.RestaurantId == _tenantContext.RestaurantId));
 
         modelBuilder.Entity<BirthdayReminderDispatch>().HasQueryFilter(e =>
+            _tenantContext.IsSuperAdminScope || (_tenantContext.RestaurantId != null && e.RestaurantId == _tenantContext.RestaurantId));
+
+        modelBuilder.Entity<StaffFeedback>().HasQueryFilter(e =>
             _tenantContext.IsSuperAdminScope || (_tenantContext.RestaurantId != null && e.RestaurantId == _tenantContext.RestaurantId));
     }
 }

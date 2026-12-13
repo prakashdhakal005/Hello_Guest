@@ -224,3 +224,48 @@ export interface PlatformRestaurant {
   guestCount: number;
   createdAtUtc: string;
 }
+
+export interface GuestImportRowError {
+  rowNumber: number;
+  rawPhone: string;
+  reason: string;
+}
+
+export interface GuestImportResult {
+  totalRows: number;
+  importedCount: number;
+  skippedDuplicateCount: number;
+  errorCount: number;
+  errors: GuestImportRowError[];
+}
+
+export interface PilotKpiItem {
+  key: string;
+  label: string;
+  actualValue: number | null;
+  unit: string;
+  targetValue: number;
+  isTelemetryAvailable: boolean;
+  numerator: number | null;
+  denominator: number | null;
+  definition: string;
+  availabilityNote: string | null;
+}
+
+export interface StaffFeedbackItem {
+  id: string;
+  branchId: string | null;
+  branchName: string | null;
+  overallRating: number;
+  easeOfUseRating: number | null;
+  comment: string | null;
+  submittedAtUtc: string;
+}
+
+export interface PilotKpiReport {
+  windowDays: number;
+  periodStartUtc: string;
+  periodEndUtc: string;
+  kpis: PilotKpiItem[];
+  recentFeedback: StaffFeedbackItem[];
+}

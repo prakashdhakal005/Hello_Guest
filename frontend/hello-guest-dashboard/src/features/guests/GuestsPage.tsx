@@ -21,6 +21,7 @@ import {
 import DownloadIcon from '@mui/icons-material/Download';
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
 import SearchIcon from '@mui/icons-material/Search';
+import UploadFileIcon from '@mui/icons-material/UploadFile';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -28,6 +29,7 @@ import { guestsApi } from '../../api/apis';
 import { EmptyState, PageHeader } from '../../components/PageFeedback';
 import { useAuthStore } from '../../stores/authStore';
 import { formatBirthdayDisplay, formatDateTime } from '../../utils/formatters';
+import { GuestImportDialog } from './GuestImportDialog';
 import { GuestRegisterDialog } from './GuestRegisterDialog';
 
 export function GuestsPage() {
@@ -40,6 +42,7 @@ export function GuestsPage() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(20);
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['guests', search, activeBranchId, page, pageSize],
@@ -72,6 +75,11 @@ export function GuestsPage() {
             {perms.has('reports.read') && (
               <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport}>
                 Export CSV
+              </Button>
+            )}
+            {perms.has('guests.write') && (
+              <Button variant="outlined" startIcon={<UploadFileIcon />} onClick={() => setImportOpen(true)}>
+                Import CSV
               </Button>
             )}
             {perms.has('guests.write') && (
@@ -183,6 +191,7 @@ export function GuestsPage() {
       )}
 
       <GuestRegisterDialog open={registerOpen} onClose={() => setRegisterOpen(false)} />
+      <GuestImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
     </Box>
   );
 }

@@ -582,6 +582,54 @@ namespace HelloGuest.Infrastructure.Persistence.Migrations
                     b.ToTable("birthday_reminder_dispatches", (string)null);
                 });
 
+            modelBuilder.Entity("HelloGuest.Domain.Entities.Platform.StaffFeedback", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("comment");
+
+                    b.Property<int?>("EaseOfUseRating")
+                        .HasColumnType("integer")
+                        .HasColumnName("ease_of_use_rating");
+
+                    b.Property<int>("OverallRating")
+                        .HasColumnType("integer")
+                        .HasColumnName("overall_rating");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("restaurant_id");
+
+                    b.Property<DateTime>("SubmittedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at_utc");
+
+                    b.Property<Guid>("SubmittedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("submitted_by_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_staff_feedbacks");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_staff_feedbacks_branch_id");
+
+                    b.HasIndex("RestaurantId", "SubmittedAtUtc")
+                        .HasDatabaseName("ix_staff_feedbacks_restaurant_id_submitted_at_utc");
+
+                    b.ToTable("staff_feedbacks", (string)null);
+                });
+
             modelBuilder.Entity("HelloGuest.Domain.Entities.Platform.Subscription", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1155,6 +1203,26 @@ namespace HelloGuest.Infrastructure.Persistence.Migrations
                     b.Navigation("Permission");
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("HelloGuest.Domain.Entities.Platform.StaffFeedback", b =>
+                {
+                    b.HasOne("HelloGuest.Domain.Entities.Tenancy.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_staff_feedbacks_branches_branch_id");
+
+                    b.HasOne("HelloGuest.Domain.Entities.Tenancy.Restaurant", "Restaurant")
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_staff_feedbacks_restaurants_restaurant_id");
+
+                    b.Navigation("Branch");
+
+                    b.Navigation("Restaurant");
                 });
 
             modelBuilder.Entity("HelloGuest.Domain.Entities.Platform.Subscription", b =>

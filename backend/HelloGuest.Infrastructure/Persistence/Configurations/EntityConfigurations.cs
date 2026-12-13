@@ -281,3 +281,15 @@ public sealed class BirthdayReminderDispatchConfiguration : IEntityTypeConfigura
         builder.HasIndex(x => new { x.RestaurantId, x.GuestId, x.BirthdayYear });
     }
 }
+
+public sealed class StaffFeedbackConfiguration : IEntityTypeConfiguration<StaffFeedback>
+{
+    public void Configure(EntityTypeBuilder<StaffFeedback> builder)
+    {
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Comment).HasMaxLength(1000);
+        builder.HasIndex(x => new { x.RestaurantId, x.SubmittedAtUtc });
+        builder.HasOne(x => x.Restaurant).WithMany().HasForeignKey(x => x.RestaurantId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.Branch).WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.SetNull);
+    }
+}

@@ -6,6 +6,7 @@ using HelloGuest.Application.Modules.Branches;
 using HelloGuest.Application.Modules.Dashboard;
 using HelloGuest.Application.Modules.GuestQr;
 using HelloGuest.Application.Modules.Guests;
+using HelloGuest.Application.Modules.Reports;
 using HelloGuest.Application.Modules.Restaurants;
 using HelloGuest.Application.Modules.Rewards;
 using HelloGuest.Application.Modules.Users;
@@ -86,6 +87,7 @@ public static class DependencyInjection
         services.AddScoped<IBirthdayService, BirthdayService>();
         services.AddScoped<IRewardService, RewardService>();
         services.AddScoped<IDashboardService, DashboardService>();
+        services.AddScoped<IPilotAnalyticsService, PilotAnalyticsService>();
         services.AddScoped<IPlatformAdminService, PlatformAdminService>();
 
         return services;

@@ -9,6 +9,7 @@ import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { GuestProfilePage } from '../features/guests/GuestProfilePage';
 import { GuestsPage } from '../features/guests/GuestsPage';
 import { LoginPage } from '../features/auth/LoginPage';
+import { ReportsPage } from '../features/reports/ReportsPage';
 import { RewardsPage } from '../features/rewards/RewardsPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { SuperAdminPage } from '../features/superadmin/SuperAdminPage';
@@ -69,6 +70,7 @@ export function App() {
               <Route path="guests/:guestId" element={<GuestProfilePage />} />
               <Route path="birthdays" element={<BirthdaysPage />} />
               <Route path="rewards" element={<RewardsPage />} />
+              <Route path="reports" element={<ReportsPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="admin" element={<SuperAdminPage />} />
             </Route>

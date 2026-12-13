@@ -25,6 +25,7 @@ import LogoutIcon from '@mui/icons-material/Logout';
 import MenuIcon from '@mui/icons-material/Menu';
 import PeopleIcon from '@mui/icons-material/People';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
+import AssessmentIcon from '@mui/icons-material/Assessment';
 import SettingsIcon from '@mui/icons-material/Settings';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import { useState } from 'react';
@@ -49,6 +50,7 @@ export function DashboardLayout() {
           { label: 'Guests', path: '/guests', icon: <PeopleIcon />, visible: permissions.has('guests.read') },
           { label: 'Birthdays', path: '/birthdays', icon: <CakeIcon />, visible: permissions.has('birthdays.read') },
           { label: 'Birthday Rewards', path: '/rewards', icon: <CardGiftcardIcon />, visible: permissions.has('guests.read') },
+          { label: 'Pilot KPIs', path: '/reports', icon: <AssessmentIcon />, visible: permissions.has('dashboard.read') },
           { label: 'Settings', path: '/settings', icon: <SettingsIcon />, visible: permissions.has('restaurant.manage') || permissions.has('branches.manage') || permissions.has('staff.manage') }
         ]
       : []),

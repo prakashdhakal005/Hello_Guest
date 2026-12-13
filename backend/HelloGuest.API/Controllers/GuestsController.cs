@@ -78,4 +78,26 @@ public sealed class GuestsController : ControllerBase
         var bytes = await _service.ExportCsvAsync(ct);
         return File(bytes, "text/csv", $"hello-guest-directory-{DateTime.UtcNow:yyyyMMdd}.csv");
     }
+
+    [HttpPost("import")]
+    [Authorize(Policy = Permissions.GuestsWrite)]
+    [RequestSizeLimit(2 * 1024 * 1024)]
+    public async Task<ActionResult<GuestImportResultDto>> ImportCsv(
+        IFormFile file,
+        [FromQuery] Guid? branchId,
+        CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(new { code = "FILE_REQUIRED", message = "Please upload a non-empty CSV file." });
+        }
+
+        if (!Path.GetExtension(file.FileName).Equals(".csv", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { code = "INVALID_FILE_TYPE", message = "Only .csv files are accepted." });
+        }
+
+        await using var stream = file.OpenReadStream();
+        return Ok(await _service.ImportCsvAsync(stream, branchId, ct));
+    }
 }

@@ -31,6 +31,7 @@ public interface IAppDbContext
     DbSet<Subscription> Subscriptions { get; }
     DbSet<AuditLog> AuditLogs { get; }
     DbSet<BirthdayReminderDispatch> BirthdayReminderDispatches { get; }
+    DbSet<StaffFeedback> StaffFeedbacks { get; }
 
     DatabaseFacade Database { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

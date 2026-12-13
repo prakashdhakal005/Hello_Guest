@@ -8,11 +8,14 @@ import type {
   DashboardSummary,
   EligibleReward,
   GuestDetail,
+  GuestImportResult,
   GuestSummary,
   PagedResult,
+  PilotKpiReport,
   PlatformRestaurant,
   QrVerificationResult,
   RestaurantProfile,
+  StaffFeedbackItem,
   StaffMember,
   VisitListItem
 } from './types';
@@ -85,7 +88,17 @@ export const guestsApi = {
     }
   ) => apiClient.put<GuestDetail>(`/guests/${id}`, payload).then((r) => r.data),
   exportCsv: () =>
-    apiClient.get('/guests/export', { responseType: 'blob' }).then((r) => r.data as Blob)
+    apiClient.get('/guests/export', { responseType: 'blob' }).then((r) => r.data as Blob),
+  importCsv: (file: File, branchId?: string | null) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiClient
+      .post<GuestImportResult>('/guests/import', formData, {
+        params: { branchId: branchId || undefined },
+        headers: { 'Content-Type': 'multipart/form-data' }
+      })
+      .then((r) => r.data);
+  }
 };
 
 export const qrApi = {
@@ -194,4 +207,19 @@ export const adminApi = {
   }) => apiClient.post<PlatformRestaurant>('/admin/restaurants', payload).then((r) => r.data),
   setStatus: (id: string, status: number) =>
     apiClient.patch(`/admin/restaurants/${id}/status`, { status })
+};
+
+export const reportsApi = {
+  getPilotKpis: (params: { branchId?: string | null; windowDays?: number }) =>
+    apiClient
+      .get<PilotKpiReport>('/reports/pilot-kpis', {
+        params: { branchId: params.branchId || undefined, windowDays: params.windowDays ?? 30 }
+      })
+      .then((r) => r.data),
+  submitStaffFeedback: (payload: {
+    branchId?: string | null;
+    overallRating: number;
+    easeOfUseRating?: number | null;
+    comment?: string | null;
+  }) => apiClient.post<StaffFeedbackItem>('/reports/staff-feedback', payload).then((r) => r.data)
 };
