@@ -14,6 +14,7 @@ import {
   TextField
 } from '@mui/material';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
@@ -22,23 +23,51 @@ import { guestsApi } from '../../api/apis';
 import { getApiErrorMessage } from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
 import { useUiStore } from '../../stores/uiStore';
+import { isValidDayMonth, optionalEmailSchema, phoneSchema } from '../../utils/validationSchemas';
 
-const guestSchema = z.object({
-  fullName: z.string().min(2, 'Guest name is required').max(150),
-  phone: z.string().min(8, 'Enter valid mobile / WhatsApp number').max(20),
-  dateOfBirth: z.string().optional(),
-  birthMonth: z.string().optional(),
-  birthDay: z.string().optional(),
-  email: z.string().email('Invalid email').optional().or(z.literal('')),
-  branchId: z.string().optional(),
-  preferences: z.string().max(500).optional(),
-  notes: z.string().max(1000).optional(),
-  whatsAppOptIn: z.boolean(),
-  marketingOptIn: z.boolean(),
-  recordInitialVisit: z.boolean()
-});
+const createGuestSchema = (dayMonthOnly: boolean) =>
+  z
+    .object({
+      fullName: z.string().trim().min(2, 'Guest name must be at least 2 characters').max(150),
+      phone: phoneSchema,
+      dateOfBirth: z.string().optional(),
+      birthMonth: z.string().optional(),
+      birthDay: z.string().optional(),
+      email: optionalEmailSchema,
+      branchId: z.string().optional(),
+      preferences: z.string().max(500, 'Max 500 characters').optional(),
+      notes: z.string().max(1000, 'Max 1,000 characters').optional(),
+      whatsAppOptIn: z.boolean(),
+      marketingOptIn: z.boolean(),
+      recordInitialVisit: z.boolean()
+    })
+    .superRefine((val, ctx) => {
+      if (!dayMonthOnly && val.dateOfBirth) {
+        const today = new Date().toISOString().slice(0, 10);
+        if (val.dateOfBirth > today) {
+          ctx.addIssue({ code: 'custom', path: ['dateOfBirth'], message: 'Date of birth cannot be in the future' });
+        }
+      }
+      if (dayMonthOnly) {
+        const hasM = !!val.birthMonth?.trim();
+        const hasD = !!val.birthDay?.trim();
+        if (hasM !== hasD) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [hasM ? 'birthDay' : 'birthMonth'],
+            message: 'Both birth month and day are required'
+          });
+        } else if (hasM && hasD) {
+          const m = Number(val.birthMonth);
+          const d = Number(val.birthDay);
+          if (!Number.isInteger(m) || !Number.isInteger(d) || !isValidDayMonth(m, d)) {
+            ctx.addIssue({ code: 'custom', path: ['birthDay'], message: 'Enter a valid calendar month & day' });
+          }
+        }
+      }
+    });
 
-type GuestFormValues = z.infer<typeof guestSchema>;
+type GuestFormValues = z.infer<ReturnType<typeof createGuestSchema>>;
 
 export function GuestRegisterDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
@@ -47,6 +76,7 @@ export function GuestRegisterDialog({ open, onClose }: { open: boolean; onClose:
   const branches = useAuthStore((s) => s.user?.branches ?? []);
   const activeBranchId = useAuthStore((s) => s.activeBranchId);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [existingGuestId, setExistingGuestId] = useState<string | null>(null);
   const [dayMonthOnly, setDayMonthOnly] = useState(false);
 
   const {
@@ -56,7 +86,7 @@ export function GuestRegisterDialog({ open, onClose }: { open: boolean; onClose:
     reset,
     formState: { errors }
   } = useForm<GuestFormValues>({
-    resolver: zodResolver(guestSchema),
+    resolver: zodResolver(createGuestSchema(dayMonthOnly)),
     defaultValues: {
       fullName: '',
       phone: '+91',
@@ -93,11 +123,21 @@ export function GuestRegisterDialog({ open, onClose }: { open: boolean; onClose:
       queryClient.invalidateQueries({ queryKey: ['guests'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
       showToast(`Registered ${detail.guest.fullName} (${detail.guest.guestCode})`);
+      setErrorMsg(null);
+      setExistingGuestId(null);
       reset();
       onClose();
       navigate(`/guests/${detail.guest.id}`);
     },
-    onError: (err) => setErrorMsg(getApiErrorMessage(err))
+    onError: (err) => {
+      setErrorMsg(getApiErrorMessage(err));
+      if (axios.isAxiosError(err) && err.response?.status === 409) {
+        const details = (err.response.data as { details?: { id?: string } })?.details;
+        setExistingGuestId(details?.id ?? null);
+      } else {
+        setExistingGuestId(null);
+      }
+    }
   });
 
   return (
@@ -106,7 +146,27 @@ export function GuestRegisterDialog({ open, onClose }: { open: boolean; onClose:
       <form onSubmit={handleSubmit((v) => mutation.mutate(v))} noValidate>
         <DialogContent>
           <Stack spacing={2}>
-            {errorMsg && <Alert severity="error">{errorMsg}</Alert>}
+            {errorMsg && (
+              <Alert
+                severity="error"
+                action={
+                  existingGuestId ? (
+                    <Button
+                      color="inherit"
+                      size="small"
+                      onClick={() => {
+                        onClose();
+                        navigate(`/guests/${existingGuestId}`);
+                      }}
+                    >
+                      Open Profile
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {errorMsg}
+              </Alert>
+            )}
 
             <Grid container spacing={2}>
               <Grid size={{ xs: 12, sm: 6 }}>
@@ -144,14 +204,30 @@ export function GuestRegisterDialog({ open, onClose }: { open: boolean; onClose:
                 InputLabelProps={{ shrink: true }}
                 fullWidth
                 {...register('dateOfBirth')}
+                error={!!errors.dateOfBirth}
+                helperText={errors.dateOfBirth?.message}
               />
             ) : (
               <Grid container spacing={2}>
                 <Grid size={{ xs: 6 }}>
-                  <TextField label="Birth Month (1-12)" type="number" fullWidth {...register('birthMonth')} />
+                  <TextField
+                    label="Birth Month (1-12)"
+                    type="number"
+                    fullWidth
+                    {...register('birthMonth')}
+                    error={!!errors.birthMonth}
+                    helperText={errors.birthMonth?.message}
+                  />
                 </Grid>
                 <Grid size={{ xs: 6 }}>
-                  <TextField label="Birth Day (1-31)" type="number" fullWidth {...register('birthDay')} />
+                  <TextField
+                    label="Birth Day (1-31)"
+                    type="number"
+                    fullWidth
+                    {...register('birthDay')}
+                    error={!!errors.birthDay}
+                    helperText={errors.birthDay?.message}
+                  />
                 </Grid>
               </Grid>
             )}
@@ -188,8 +264,18 @@ export function GuestRegisterDialog({ open, onClose }: { open: boolean; onClose:
               label="Dining Preferences (e.g., Jain, Window table, Allergies)"
               fullWidth
               {...register('preferences')}
+              error={!!errors.preferences}
+              helperText={errors.preferences?.message}
             />
-            <TextField label="Staff Notes" fullWidth multiline rows={2} {...register('notes')} />
+            <TextField
+              label="Staff Notes"
+              fullWidth
+              multiline
+              rows={2}
+              {...register('notes')}
+              error={!!errors.notes}
+              helperText={errors.notes?.message}
+            />
 
             <Stack>
               <Controller

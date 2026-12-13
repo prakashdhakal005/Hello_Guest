@@ -11,7 +11,10 @@ import {
 import DownloadIcon from '@mui/icons-material/Download';
 import PrintIcon from '@mui/icons-material/Print';
 import { QRCodeSVG } from 'qrcode.react';
+import { useState } from 'react';
 import { qrApi } from '../api/apis';
+import { getApiErrorMessage } from '../api/client';
+import { useUiStore } from '../stores/uiStore';
 
 export function QrCodeModal({
   open,
@@ -30,14 +33,26 @@ export function QrCodeModal({
   qrPayload: string;
   restaurantName: string;
 }) {
+  const showToast = useUiStore((s) => s.showToast);
+  const [downloading, setDownloading] = useState(false);
+
   const handleDownload = async () => {
-    const blob = await qrApi.downloadPng(guestId);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${guestCode}-qr.png`;
-    a.click();
-    URL.revokeObjectURL(url);
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      const blob = await qrApi.downloadPng(guestId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${guestCode}-qr.png`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Guest QR pass downloaded');
+    } catch (err) {
+      showToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setDownloading(false);
+    }
   };
 
   return (
@@ -68,8 +83,8 @@ export function QrCodeModal({
           <Button startIcon={<PrintIcon />} onClick={() => window.print()}>
             Print
           </Button>
-          <Button variant="contained" startIcon={<DownloadIcon />} onClick={handleDownload}>
-            Download PNG
+          <Button variant="contained" startIcon={<DownloadIcon />} disabled={downloading} onClick={handleDownload}>
+            {downloading ? 'Downloading...' : 'Download PNG'}
           </Button>
         </Stack>
       </DialogActions>

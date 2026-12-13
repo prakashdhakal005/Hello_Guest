@@ -122,66 +122,70 @@ public sealed class AuthService : IAuthService
         var utcNow = _clock.UtcNow;
         var hash = _jwtService.HashRefreshToken(rawRefreshToken);
 
-        await using var tx = await _db.Database.BeginTransactionAsync(ct);
-
-        var existing = await _db.RefreshTokens
-            .Include(t => t.User)
-            .FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
-
-        if (existing is null)
+        var strategy = _db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
-            throw new UnauthorizedException("INVALID_REFRESH_TOKEN", "Invalid refresh session.");
-        }
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
-        // Reuse detection: if a previously rotated/revoked token is replayed, revoke entire family
-        if (existing.IsRevoked)
-        {
-            _logger.LogWarning("Refresh token reuse detected for User {UserId}, Family {FamilyId}", existing.UserId, existing.FamilyId);
+            var existing = await _db.RefreshTokens
+                .Include(t => t.User)
+                .FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
 
-            var familyTokens = await _db.RefreshTokens
-                .Where(t => t.FamilyId == existing.FamilyId && t.RevokedAtUtc == null)
-                .ToListAsync(ct);
-
-            foreach (var token in familyTokens)
+            if (existing is null)
             {
-                token.RevokedAtUtc = utcNow;
-                token.RevokedReason = "ReuseDetected";
+                throw new UnauthorizedException("INVALID_REFRESH_TOKEN", "Invalid refresh session.");
             }
 
-            _db.AuditLogs.Add(new AuditLog
+            // Reuse detection: if a previously rotated/revoked token is replayed, revoke entire family
+            if (existing.IsRevoked)
             {
-                RestaurantId = existing.RestaurantId,
-                ActorUserId = existing.UserId,
-                Action = "Auth.RefreshTokenReuseDetected",
-                EntityType = nameof(RefreshToken),
-                EntityId = existing.FamilyId.ToString(),
-                IpAddress = ipAddress,
-                CreatedAtUtc = utcNow
-            });
+                _logger.LogWarning("Refresh token reuse detected for User {UserId}, Family {FamilyId}", existing.UserId, existing.FamilyId);
 
-            await _db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-            throw new UnauthorizedException("TOKEN_REUSE_DETECTED", "Session compromised. Please log in again.");
-        }
+                var familyTokens = await _db.RefreshTokens
+                    .Where(t => t.FamilyId == existing.FamilyId && t.RevokedAtUtc == null)
+                    .ToListAsync(ct);
 
-        if (existing.IsExpired(utcNow) || !existing.User.IsActive)
-        {
+                foreach (var token in familyTokens)
+                {
+                    token.RevokedAtUtc = utcNow;
+                    token.RevokedReason = "ReuseDetected";
+                }
+
+                _db.AuditLogs.Add(new AuditLog
+                {
+                    RestaurantId = existing.RestaurantId,
+                    ActorUserId = existing.UserId,
+                    Action = "Auth.RefreshTokenReuseDetected",
+                    EntityType = nameof(RefreshToken),
+                    EntityId = existing.FamilyId.ToString(),
+                    IpAddress = ipAddress,
+                    CreatedAtUtc = utcNow
+                });
+
+                await _db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                throw new UnauthorizedException("TOKEN_REUSE_DETECTED", "Session compromised. Please log in again.");
+            }
+
+            if (existing.IsExpired(utcNow) || !existing.User.IsActive)
+            {
+                existing.RevokedAtUtc = utcNow;
+                existing.RevokedReason = existing.IsExpired(utcNow) ? "Expired" : "UserInactive";
+                await _db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                throw new UnauthorizedException("REFRESH_TOKEN_EXPIRED", "Session expired. Please log in again.");
+            }
+
+            var session = await BuildSessionAsync(existing.User, existing.RestaurantId, existing.FamilyId, ipAddress, ct);
             existing.RevokedAtUtc = utcNow;
-            existing.RevokedReason = existing.IsExpired(utcNow) ? "Expired" : "UserInactive";
+            existing.RevokedReason = "Rotated";
+            existing.ReplacedByTokenHash = _jwtService.HashRefreshToken(session.RefreshTokenRaw);
+
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
-            throw new UnauthorizedException("REFRESH_TOKEN_EXPIRED", "Session expired. Please log in again.");
-        }
 
-        var session = await BuildSessionAsync(existing.User, existing.RestaurantId, existing.FamilyId, ipAddress, ct);
-        existing.RevokedAtUtc = utcNow;
-        existing.RevokedReason = "Rotated";
-        existing.ReplacedByTokenHash = _jwtService.HashRefreshToken(session.RefreshTokenRaw);
-
-        await _db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-
-        return session;
+            return session;
+        });
     }
 
     public async Task LogoutAsync(string? rawRefreshToken, CancellationToken ct)

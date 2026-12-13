@@ -19,7 +19,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { guestsApi, qrApi, rewardsApi, visitsApi } from '../../api/apis';
-import { getApiErrorMessage } from '../../api/client';
+import { getApiErrorMessage, isNotFoundError } from '../../api/client';
 import type { EligibleReward, GuestSummary } from '../../api/types';
 import { PageHeader } from '../../components/PageFeedback';
 import { useAuthStore } from '../../stores/authStore';
@@ -35,8 +35,12 @@ export function CheckInPage() {
 
   const [branchId, setBranchId] = useState(activeBranchId);
   const [lookupInput, setLookupInput] = useState('');
+  const [lookupValidationError, setLookupValidationError] = useState<string | null>(null);
+  const [isLookingUp, setIsLookingUp] = useState(false);
+  const [isCheckingIn, setIsCheckingIn] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [notFoundTerm, setNotFoundTerm] = useState<string | null>(null);
   const [foundGuest, setFoundGuest] = useState<GuestSummary | null>(null);
   const [eligibleRewards, setEligibleRewards] = useState<EligibleReward[]>([]);
   const [redeemTarget, setRedeemTarget] = useState<EligibleReward | null>(null);
@@ -53,37 +57,58 @@ export function CheckInPage() {
 
   const handleQrPayload = async (payload: string) => {
     setErrorMsg(null);
+    setNotFoundTerm(null);
+    setIsLookingUp(true);
     try {
       const res = await qrApi.verify({ payload, branchId: branchId || undefined });
       setFoundGuest(res.guest);
       setEligibleRewards(res.eligibleRewards);
       setVisitSource(1);
     } catch (err) {
-      setErrorMsg(getApiErrorMessage(err));
+      setFoundGuest(null);
+      setEligibleRewards([]);
+      setErrorMsg(
+        getApiErrorMessage(err, 'No guest QR pass found for this restaurant. Verify the QR code belongs to this venue.')
+      );
+    } finally {
+      setIsLookingUp(false);
     }
   };
 
   const handleLookupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setNotFoundTerm(null);
     const term = lookupInput.trim();
-    if (!term) return;
+    if (!term) {
+      setLookupValidationError('Enter a mobile number, Guest ID (HG-...), or QR payload.');
+      return;
+    }
+    setLookupValidationError(null);
 
     if (term.startsWith('HGQR1.')) {
       await handleQrPayload(term);
       return;
     }
 
+    setIsLookingUp(true);
     try {
       const guest = await guestsApi.lookup(term);
+      const rewards = await rewardsApi.eligibleForGuest(guest.id, branchId || undefined);
       setFoundGuest(guest);
       setVisitSource(term.toUpperCase().startsWith('HG-') ? 3 : 2);
-      const rewards = await rewardsApi.eligibleForGuest(guest.id, branchId || undefined);
       setEligibleRewards(rewards);
     } catch (err) {
       setFoundGuest(null);
       setEligibleRewards([]);
-      setErrorMsg(getApiErrorMessage(err));
+      if (isNotFoundError(err)) {
+        setNotFoundTerm(term);
+      }
+      setErrorMsg(
+        getApiErrorMessage(err, `No guest entry found matching "${term}". Check the number/Guest ID or register a new guest.`)
+      );
+    } finally {
+      setIsLookingUp(false);
     }
   };
 
@@ -95,6 +120,7 @@ export function CheckInPage() {
     }
 
     setErrorMsg(null);
+    setNotFoundTerm(null);
     try {
       const qr = new Html5Qrcode('qr-reader-container');
       scannerRef.current = qr;
@@ -116,8 +142,9 @@ export function CheckInPage() {
   };
 
   const handleCheckIn = async (override = false) => {
-    if (!foundGuest || !branchId) return;
+    if (!foundGuest || !branchId || isCheckingIn) return;
     setErrorMsg(null);
+    setIsCheckingIn(true);
     try {
       await visitsApi.record({
         guestId: foundGuest.id,
@@ -125,11 +152,18 @@ export function CheckInPage() {
         visitSource,
         confirmDuplicateOverride: override
       });
-      showToast(`Checked in ${foundGuest.fullName}!`);
-      const refreshed = await guestsApi.lookup(foundGuest.guestCode);
-      setFoundGuest(refreshed);
+      const guestName = foundGuest.fullName;
+      try {
+        const refreshed = await guestsApi.lookup(foundGuest.guestCode);
+        setFoundGuest(refreshed);
+      } catch {
+        // Visit was recorded; skip refresh failure so user gets accurate check-in confirmation.
+      }
+      showToast(`Checked in ${guestName}!`);
     } catch (err) {
       setErrorMsg(getApiErrorMessage(err));
+    } finally {
+      setIsCheckingIn(false);
     }
   };
 
@@ -142,7 +176,7 @@ export function CheckInPage() {
 
       <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, md: 6 }}>
-          <Card>
+          <Card className="hg-liquid-card">
             <CardContent>
               <Stack spacing={2.5}>
                 <TextField
@@ -159,17 +193,22 @@ export function CheckInPage() {
                   ))}
                 </TextField>
 
-                <Box component="form" onSubmit={handleLookupSubmit}>
-                  <Stack direction="row" spacing={1}>
+                <Box component="form" onSubmit={handleLookupSubmit} noValidate>
+                  <Stack direction="row" spacing={1} alignItems="flex-start">
                     <TextField
                       fullWidth
                       label="Phone, Guest ID (HG-...), or QR Code"
                       placeholder="+919820012345 or HG-XXXX-XXXX"
                       value={lookupInput}
-                      onChange={(e) => setLookupInput(e.target.value)}
+                      onChange={(e) => {
+                        setLookupInput(e.target.value);
+                        if (lookupValidationError) setLookupValidationError(null);
+                      }}
+                      error={!!lookupValidationError}
+                      helperText={lookupValidationError}
                     />
-                    <Button type="submit" variant="contained" startIcon={<SearchIcon />}>
-                      Find
+                    <Button type="submit" variant="contained" startIcon={<SearchIcon />} disabled={isLookingUp} sx={{ height: 56 }}>
+                      {isLookingUp ? 'Finding...' : 'Find'}
                     </Button>
                   </Stack>
                 </Box>
@@ -202,12 +241,16 @@ export function CheckInPage() {
         <Grid size={{ xs: 12, md: 6 }}>
           {errorMsg && (
             <Alert
-              severity="warning"
-              sx={{ mb: 2 }}
+              severity={notFoundTerm ? 'info' : 'warning'}
+              sx={{ mb: 2, borderRadius: 3 }}
               action={
                 errorMsg.toLowerCase().includes('within the last') ? (
-                  <Button color="inherit" size="small" onClick={() => handleCheckIn(true)}>
-                    Check In Anyway
+                  <Button color="inherit" size="small" disabled={isCheckingIn} onClick={() => handleCheckIn(true)}>
+                    {isCheckingIn ? 'Recording...' : 'Check In Anyway'}
+                  </Button>
+                ) : notFoundTerm ? (
+                  <Button color="inherit" size="small" onClick={() => navigate('/guests')}>
+                    Register Guest
                   </Button>
                 ) : undefined
               }
@@ -217,7 +260,7 @@ export function CheckInPage() {
           )}
 
           {foundGuest ? (
-            <Card>
+            <Card className="hg-liquid-card">
               <CardContent>
                 <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 2 }}>
                   <Box>
@@ -234,10 +277,10 @@ export function CheckInPage() {
                     variant="contained"
                     color="success"
                     startIcon={<CheckCircleIcon />}
-                    disabled={!branchId}
+                    disabled={!branchId || isCheckingIn}
                     onClick={() => handleCheckIn(false)}
                   >
-                    Record Visit
+                    {isCheckingIn ? 'Recording...' : 'Record Visit'}
                   </Button>
                   <Button variant="outlined" onClick={() => navigate(`/guests/${foundGuest.id}`)}>
                     Full Profile
@@ -280,7 +323,7 @@ export function CheckInPage() {
               </CardContent>
             </Card>
           ) : (
-            <Card>
+            <Card className="hg-liquid-card">
               <CardContent sx={{ py: 6, textAlign: 'center' }}>
                 <Typography variant="subtitle1" fontWeight={700}>
                   Ready for Guest Verification

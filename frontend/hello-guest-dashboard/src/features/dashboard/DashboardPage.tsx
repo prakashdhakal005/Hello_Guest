@@ -1,5 +1,4 @@
 import {
-  Alert,
   Box,
   Button,
   Card,
@@ -27,7 +26,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { dashboardApi } from '../../api/apis';
 import { KpiStatCard } from '../../components/KpiStatCard';
-import { EmptyState, PageHeader } from '../../components/PageFeedback';
+import { EmptyState, ErrorState, PageHeader } from '../../components/PageFeedback';
 import { useAuthStore } from '../../stores/authStore';
 import { formatDateTime } from '../../utils/formatters';
 
@@ -37,7 +36,7 @@ export function DashboardPage() {
   const activeBranchId = useAuthStore((s) => s.activeBranchId);
   const timezone = useAuthStore((s) => s.user?.timezone ?? 'Asia/Kolkata');
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['dashboard-summary', activeBranchId, days],
     queryFn: () => dashboardApi.getSummary({ branchId: activeBranchId, days })
   });
@@ -59,18 +58,7 @@ export function DashboardPage() {
   }
 
   if (isError || !data) {
-    return (
-      <Alert
-        severity="error"
-        action={
-          <Button color="inherit" size="small" onClick={() => refetch()}>
-            Retry
-          </Button>
-        }
-      >
-        Failed to load dashboard summary.
-      </Alert>
-    );
+    return <ErrorState error={error} title="Unable to Load Hospitality Overview" onRetry={() => refetch()} />;
   }
 
   const maxVisit = Math.max(1, ...data.dailyVisits.map((d) => d.count));
@@ -164,9 +152,12 @@ export function DashboardPage() {
                           width: '100%',
                           maxWidth: 28,
                           height: `${Math.max(pct, pt.count > 0 ? 8 : 3)}%`,
-                          bgcolor: pt.count > 0 ? 'primary.main' : '#E2E8F0',
-                          borderRadius: '6px 6px 2px 2px',
-                          transition: 'height 0.2s ease'
+                          background: pt.count > 0
+                            ? 'linear-gradient(180deg, #7C3AED 0%, #4F46E5 100%)'
+                            : 'rgba(148, 163, 184, 0.28)',
+                          boxShadow: pt.count > 0 ? '0 4px 12px rgba(99, 102, 241, 0.25)' : 'none',
+                          borderRadius: '8px 8px 3px 3px',
+                          transition: 'height 0.25s ease'
                         }}
                       />
                       <Typography variant="caption" color="text.secondary" sx={{ mt: 0.75, fontSize: 10 }}>

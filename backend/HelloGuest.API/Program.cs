@@ -28,7 +28,8 @@ builder.Host.UseSerilog((ctx, lc) => lc
     .ReadFrom.Configuration(ctx.Configuration)
     .Enrich.FromLogContext()
     .WriteTo.Console()
-    .WriteTo.Sink(dbLogSink));
+    .WriteTo.Sink(dbLogSink),
+    preserveStaticLogger: true);
 
 var useCustomTestDb = builder.Configuration.GetValue("Testing:SkipDefaultPostgresRegistration", false);
 builder.Services.AddHelloGuestCore(builder.Configuration, configurePostgresDb: !useCustomTestDb);

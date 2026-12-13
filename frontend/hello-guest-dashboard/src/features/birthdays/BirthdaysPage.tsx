@@ -1,5 +1,4 @@
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -22,7 +21,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { birthdaysApi } from '../../api/apis';
-import { EmptyState, PageHeader } from '../../components/PageFeedback';
+import { EmptyState, ErrorState, PageHeader } from '../../components/PageFeedback';
 
 const months = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -34,7 +33,7 @@ export function BirthdaysPage() {
   const [range, setRange] = useState<'today' | 'week' | 'month'>('week');
   const [month, setMonth] = useState<number>(new Date().getMonth() + 1);
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['birthdays', range, range === 'month' ? month : null],
     queryFn: () => birthdaysApi.getCalendar(range, range === 'month' ? month : undefined)
   });
@@ -74,7 +73,7 @@ export function BirthdaysPage() {
       {isLoading ? (
         <Skeleton variant="rounded" height={320} />
       ) : isError || !data ? (
-        <Alert severity="error">Failed to load birthday calendar.</Alert>
+        <ErrorState error={error} title="Unable to Load Birthday Calendar" onRetry={() => refetch()} />
       ) : data.birthdays.length === 0 ? (
         <EmptyState
           icon={<CakeIcon fontSize="large" />}

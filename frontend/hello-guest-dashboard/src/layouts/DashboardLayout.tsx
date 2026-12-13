@@ -71,7 +71,15 @@ export function DashboardLayout() {
   const drawerContent = (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <Box sx={{ px: 2.5, py: 2.5 }}>
-        <Typography variant="h6" fontWeight={800} color="primary.main">
+        <Typography
+          variant="h6"
+          fontWeight={800}
+          sx={{
+            background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent'
+          }}
+        >
           Hello Guest
         </Typography>
         <Typography variant="caption" color="text.secondary">
@@ -91,12 +99,18 @@ export function DashboardLayout() {
                 setMobileOpen(false);
               }}
               sx={{
-                borderRadius: 2.5,
-                mb: 0.5,
+                borderRadius: 3,
+                mb: 0.6,
+                transition: 'all 160ms ease',
                 '&.Mui-selected': {
-                  bgcolor: 'rgba(180, 83, 9, 0.1)',
+                  background: 'linear-gradient(135deg, rgba(79,70,229,0.16) 0%, rgba(124,58,237,0.14) 100%)',
+                  border: '1px solid rgba(99, 102, 241, 0.22)',
+                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.85)',
                   color: 'primary.main',
                   '& .MuiListItemIcon-root': { color: 'primary.main' }
+                },
+                '&:hover': {
+                  bgcolor: 'rgba(99, 102, 241, 0.06)'
                 }
               }}
             >
@@ -131,15 +145,18 @@ export function DashboardLayout() {
   );
 
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default' }}>
+    <Box sx={{ display: 'flex', minHeight: '100vh' }}>
       <AppBar
         position="fixed"
         color="inherit"
         sx={{
           width: { md: `calc(100% - ${drawerWidth}px)` },
           ml: { md: `${drawerWidth}px` },
-          bgcolor: '#FFFFFF',
-          borderBottom: '1px solid #E2E8F0'
+          background: 'rgba(255, 255, 255, 0.72)',
+          backdropFilter: 'blur(18px) saturate(165%)',
+          WebkitBackdropFilter: 'blur(18px) saturate(165%)',
+          borderBottom: '1px solid rgba(255, 255, 255, 0.85)',
+          boxShadow: '0 4px 24px rgba(79, 70, 229, 0.05)'
         }}
       >
         <Toolbar sx={{ justifyContent: 'space-between', gap: 2 }}>
@@ -200,7 +217,14 @@ export function DashboardLayout() {
           variant="permanent"
           sx={{
             display: { xs: 'none', md: 'block' },
-            '& .MuiDrawer-paper': { width: drawerWidth, boxSizing: 'border-box', borderRight: '1px solid #E2E8F0' }
+            '& .MuiDrawer-paper': {
+              width: drawerWidth,
+              boxSizing: 'border-box',
+              background: 'linear-gradient(180deg, rgba(255,255,255,0.78) 0%, rgba(245,243,255,0.68) 100%)',
+              backdropFilter: 'blur(20px) saturate(170%)',
+              WebkitBackdropFilter: 'blur(20px) saturate(170%)',
+              borderRight: '1px solid rgba(255, 255, 255, 0.85)'
+            }
           }}
           open
         >

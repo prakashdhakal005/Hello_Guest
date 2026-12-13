@@ -1,5 +1,4 @@
 import {
-  Alert,
   Box,
   Button,
   Card,
@@ -26,8 +25,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { guestsApi } from '../../api/apis';
-import { EmptyState, PageHeader } from '../../components/PageFeedback';
+import { getApiErrorMessage } from '../../api/client';
+import { EmptyState, ErrorState, PageHeader } from '../../components/PageFeedback';
 import { useAuthStore } from '../../stores/authStore';
+import { useUiStore } from '../../stores/uiStore';
 import { formatBirthdayDisplay, formatDateTime } from '../../utils/formatters';
 import { GuestImportDialog } from './GuestImportDialog';
 import { GuestRegisterDialog } from './GuestRegisterDialog';
@@ -37,14 +38,16 @@ export function GuestsPage() {
   const activeBranchId = useAuthStore((s) => s.activeBranchId);
   const timezone = useAuthStore((s) => s.user?.timezone ?? 'Asia/Kolkata');
   const perms = new Set(useAuthStore((s) => s.user?.permissions ?? []));
+  const showToast = useUiStore((s) => s.showToast);
 
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(20);
   const [registerOpen, setRegisterOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['guests', search, activeBranchId, page, pageSize],
     queryFn: () =>
       guestsApi.search({
@@ -56,13 +59,22 @@ export function GuestsPage() {
   });
 
   const handleExport = async () => {
-    const blob = await guestsApi.exportCsv();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'hello-guest-directory.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const blob = await guestsApi.exportCsv();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'hello-guest-directory.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Guest directory exported to CSV');
+    } catch (err) {
+      showToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -73,8 +85,8 @@ export function GuestsPage() {
         action={
           <Stack direction="row" spacing={1.5}>
             {perms.has('reports.read') && (
-              <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport}>
-                Export CSV
+              <Button variant="outlined" startIcon={<DownloadIcon />} disabled={exporting} onClick={handleExport}>
+                {exporting ? 'Exporting...' : 'Export CSV'}
               </Button>
             )}
             {perms.has('guests.write') && (
@@ -114,7 +126,7 @@ export function GuestsPage() {
       {isLoading ? (
         <Skeleton variant="rounded" height={360} />
       ) : isError ? (
-        <Alert severity="error">Failed to load guests.</Alert>
+        <ErrorState error={error} title="Unable to Load Guest Directory" onRetry={() => refetch()} />
       ) : !data || data.items.length === 0 ? (
         <EmptyState
           title="No Guests Found"

@@ -1,5 +1,4 @@
 import {
-  Alert,
   Box,
   Button,
   Card,
@@ -30,7 +29,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { reportsApi } from '../../api/apis';
 import { getApiErrorMessage } from '../../api/client';
-import { EmptyState, PageHeader } from '../../components/PageFeedback';
+import { EmptyState, ErrorState, PageHeader } from '../../components/PageFeedback';
 import { useAuthStore } from '../../stores/authStore';
 import { useUiStore } from '../../stores/uiStore';
 import { formatDateTime } from '../../utils/formatters';
@@ -47,7 +46,7 @@ export function ReportsPage() {
   const [easeOfUseRating, setEaseOfUseRating] = useState<number | null>(5);
   const [comment, setComment] = useState('');
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['pilot-kpis', activeBranchId, windowDays],
     queryFn: () => reportsApi.getPilotKpis({ branchId: activeBranchId, windowDays })
   });
@@ -93,7 +92,7 @@ export function ReportsPage() {
       {isLoading ? (
         <Skeleton variant="rounded" height={340} />
       ) : isError || !data ? (
-        <Alert severity="error">Failed to load pilot KPIs.</Alert>
+        <ErrorState error={error} title="Unable to Load Pilot KPIs" onRetry={() => refetch()} />
       ) : (
         <>
           <Grid container spacing={2.5} sx={{ mb: 3 }}>

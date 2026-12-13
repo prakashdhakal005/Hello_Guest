@@ -61,13 +61,22 @@ export function LoginPage() {
         alignItems: 'center',
         justifyContent: 'center',
         p: 2,
-        background: 'linear-gradient(135deg, #FFFBEB 0%, #F8FAFC 55%, #FEF3C7 100%)'
+        background:
+          'radial-gradient(at 15% 15%, rgba(79,70,229,0.22) 0, transparent 50%), radial-gradient(at 85% 20%, rgba(124,58,237,0.24) 0, transparent 48%), linear-gradient(135deg, #EEF2FF 0%, #F5F3FF 50%, #E0F2FE 100%)'
       }}
     >
-      <Card sx={{ width: '100%', maxWidth: 440, p: 1.5 }}>
+      <Card className="hg-liquid-card" sx={{ width: '100%', maxWidth: 440, p: 2 }}>
         <CardContent>
           <Box sx={{ mb: 3, textAlign: 'center' }}>
-            <Typography variant="h4" color="primary.main" fontWeight={800}>
+            <Typography
+              variant="h4"
+              fontWeight={800}
+              sx={{
+                background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
+                WebkitBackgroundClip: 'text',
+                WebkitTextFillColor: 'transparent'
+              }}
+            >
               Hello Guest
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>

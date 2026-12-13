@@ -1,3 +1,4 @@
+import { zodResolver } from '@hookform/resolvers/zod';
 import {
   Alert,
   Box,
@@ -21,13 +22,41 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { z } from 'zod';
 import { rewardsApi } from '../../api/apis';
 import { getApiErrorMessage } from '../../api/client';
 import type { BirthdayReward } from '../../api/types';
-import { EmptyState, PageHeader } from '../../components/PageFeedback';
+import { EmptyState, ErrorState, PageHeader } from '../../components/PageFeedback';
 import { useAuthStore } from '../../stores/authStore';
 import { useUiStore } from '../../stores/uiStore';
 import { formatInr, rewardTypeLabel } from '../../utils/formatters';
+
+const rewardSchema = z
+  .object({
+    title: z.string().trim().min(2, 'Offer title is required (min 2 chars)').max(160),
+    description: z.string().max(500, 'Max 500 characters').optional(),
+    rewardType: z.coerce.number().int().min(1).max(4),
+    discountValue: z.coerce.number().min(0, 'Discount value cannot be negative'),
+    minBillAmount: z.string().optional(),
+    validDaysBefore: z.coerce.number().int().min(0, '0 to 30 days').max(30, '0 to 30 days'),
+    validDaysAfter: z.coerce.number().int().min(0, '0 to 60 days').max(60, '0 to 60 days'),
+    eligibleBranchId: z.string().optional(),
+    isActive: z.boolean()
+  })
+  .superRefine((val, ctx) => {
+    if (val.rewardType === 1 && val.discountValue > 100) {
+      ctx.addIssue({ code: 'custom', path: ['discountValue'], message: 'Percentage discount cannot exceed 100%' });
+    }
+    if (val.minBillAmount?.trim()) {
+      const amt = Number(val.minBillAmount);
+      if (Number.isNaN(amt) || amt < 0) {
+        ctx.addIssue({ code: 'custom', path: ['minBillAmount'], message: 'Minimum bill must be 0 or greater' });
+      }
+    }
+  });
+
+type RewardFormValues = z.infer<typeof rewardSchema>;
 
 export function RewardsPage() {
   const queryClient = useQueryClient();
@@ -38,50 +67,52 @@ export function RewardsPage() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<BirthdayReward | null>(null);
-  const [form, setForm] = useState({
-    title: '',
-    description: '',
-    rewardType: 1,
-    discountValue: 15,
-    minBillAmount: '',
-    validDaysBefore: 3,
-    validDaysAfter: 7,
-    eligibleBranchId: '',
-    isActive: true
-  });
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['rewards'],
     queryFn: () => rewardsApi.list()
   });
 
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors }
+  } = useForm<RewardFormValues>({
+    resolver: zodResolver(rewardSchema)
+  });
+
   const saveMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: (v: RewardFormValues) => {
       const payload = {
-        eligibleBranchId: form.eligibleBranchId || null,
-        title: form.title,
-        description: form.description || null,
-        rewardType: form.rewardType,
-        discountValue: Number(form.discountValue),
-        minBillAmount: form.minBillAmount ? Number(form.minBillAmount) : null,
-        validDaysBefore: Number(form.validDaysBefore),
-        validDaysAfter: Number(form.validDaysAfter),
+        eligibleBranchId: v.eligibleBranchId || null,
+        title: v.title,
+        description: v.description?.trim() || null,
+        rewardType: v.rewardType,
+        discountValue: v.discountValue,
+        minBillAmount: v.minBillAmount?.trim() ? Number(v.minBillAmount) : null,
+        validDaysBefore: v.validDaysBefore,
+        validDaysAfter: v.validDaysAfter,
         maxRedemptionsPerCycle: 1,
-        isActive: form.isActive
+        isActive: v.isActive
       };
       return editing ? rewardsApi.update(editing.id, payload) : rewardsApi.create(payload);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['rewards'] });
       showToast(editing ? 'Birthday reward updated' : 'Birthday reward created');
+      setFormError(null);
       setDialogOpen(false);
     },
-    onError: (err) => showToast(getApiErrorMessage(err), 'error')
+    onError: (err) => setFormError(getApiErrorMessage(err))
   });
 
   const openCreate = () => {
     setEditing(null);
-    setForm({
+    setFormError(null);
+    reset({
       title: '',
       description: '',
       rewardType: 1,
@@ -97,7 +128,8 @@ export function RewardsPage() {
 
   const openEdit = (r: BirthdayReward) => {
     setEditing(r);
-    setForm({
+    setFormError(null);
+    reset({
       title: r.title,
       description: r.description ?? '',
       rewardType: r.rewardType,
@@ -128,7 +160,7 @@ export function RewardsPage() {
       {isLoading ? (
         <Skeleton variant="rounded" height={240} />
       ) : isError || !data ? (
-        <Alert severity="error">Failed to load birthday rewards.</Alert>
+        <ErrorState error={error} title="Unable to Load Birthday Rewards" onRetry={() => refetch()} />
       ) : data.length === 0 ? (
         <EmptyState
           title="No Birthday Offers Configured"
@@ -140,7 +172,7 @@ export function RewardsPage() {
         <Grid container spacing={2.5}>
           {data.map((r) => (
             <Grid key={r.id} size={{ xs: 12, md: 6 }}>
-              <Card>
+              <Card className="hg-liquid-card">
                 <CardContent>
                   <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 1 }}>
                     <Typography variant="h6">{r.title}</Typography>
@@ -177,103 +209,118 @@ export function RewardsPage() {
 
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>{editing ? 'Edit Birthday Offer' : 'Create Birthday Offer'}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
-              label="Offer Title"
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
-              fullWidth
-              required
-            />
-            <TextField
-              label="Description"
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              fullWidth
-              multiline
-              rows={2}
-            />
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 6 }}>
-                <TextField
-                  select
-                  label="Reward Type"
-                  value={form.rewardType}
-                  onChange={(e) => setForm({ ...form, rewardType: Number(e.target.value) })}
-                  fullWidth
-                >
-                  <MenuItem value={1}>Percentage Discount (%)</MenuItem>
-                  <MenuItem value={2}>Fixed Amount Discount (INR)</MenuItem>
-                  <MenuItem value={3}>Free Dessert / Item</MenuItem>
-                  <MenuItem value={4}>Custom Offer</MenuItem>
-                </TextField>
+        <form onSubmit={handleSubmit((v) => saveMutation.mutate(v))} noValidate>
+          <DialogContent>
+            <Stack spacing={2} sx={{ mt: 0.5 }}>
+              {formError && <Alert severity="error">{formError}</Alert>}
+              <TextField
+                label="Offer Title"
+                fullWidth
+                required
+                {...register('title')}
+                error={!!errors.title}
+                helperText={errors.title?.message}
+              />
+              <TextField
+                label="Description"
+                fullWidth
+                multiline
+                rows={2}
+                {...register('description')}
+                error={!!errors.description}
+                helperText={errors.description?.message}
+              />
+              <Grid container spacing={2}>
+                <Grid size={{ xs: 6 }}>
+                  <Controller
+                    name="rewardType"
+                    control={control}
+                    render={({ field }) => (
+                      <TextField select label="Reward Type" fullWidth {...field}>
+                        <MenuItem value={1}>Percentage Discount (%)</MenuItem>
+                        <MenuItem value={2}>Fixed Amount Discount (INR)</MenuItem>
+                        <MenuItem value={3}>Free Dessert / Item</MenuItem>
+                        <MenuItem value={4}>Custom Offer</MenuItem>
+                      </TextField>
+                    )}
+                  />
+                </Grid>
+                <Grid size={{ xs: 6 }}>
+                  <TextField
+                    label="Discount Value"
+                    type="number"
+                    fullWidth
+                    {...register('discountValue')}
+                    error={!!errors.discountValue}
+                    helperText={errors.discountValue?.message}
+                  />
+                </Grid>
               </Grid>
-              <Grid size={{ xs: 6 }}>
-                <TextField
-                  label="Discount Value"
-                  type="number"
-                  value={form.discountValue}
-                  onChange={(e) => setForm({ ...form, discountValue: Number(e.target.value) })}
-                  fullWidth
-                />
+              <Grid container spacing={2}>
+                <Grid size={{ xs: 4 }}>
+                  <TextField
+                    label="Min Bill (INR)"
+                    type="number"
+                    fullWidth
+                    {...register('minBillAmount')}
+                    error={!!errors.minBillAmount}
+                    helperText={errors.minBillAmount?.message}
+                  />
+                </Grid>
+                <Grid size={{ xs: 4 }}>
+                  <TextField
+                    label="Days Before"
+                    type="number"
+                    fullWidth
+                    {...register('validDaysBefore')}
+                    error={!!errors.validDaysBefore}
+                    helperText={errors.validDaysBefore?.message}
+                  />
+                </Grid>
+                <Grid size={{ xs: 4 }}>
+                  <TextField
+                    label="Days After"
+                    type="number"
+                    fullWidth
+                    {...register('validDaysAfter')}
+                    error={!!errors.validDaysAfter}
+                    helperText={errors.validDaysAfter?.message}
+                  />
+                </Grid>
               </Grid>
-            </Grid>
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 4 }}>
-                <TextField
-                  label="Min Bill (INR)"
-                  type="number"
-                  value={form.minBillAmount}
-                  onChange={(e) => setForm({ ...form, minBillAmount: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 4 }}>
-                <TextField
-                  label="Days Before"
-                  type="number"
-                  value={form.validDaysBefore}
-                  onChange={(e) => setForm({ ...form, validDaysBefore: Number(e.target.value) })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 4 }}>
-                <TextField
-                  label="Days After"
-                  type="number"
-                  value={form.validDaysAfter}
-                  onChange={(e) => setForm({ ...form, validDaysAfter: Number(e.target.value) })}
-                  fullWidth
-                />
-              </Grid>
-            </Grid>
-            <TextField
-              select
-              label="Eligible Branch"
-              value={form.eligibleBranchId}
-              onChange={(e) => setForm({ ...form, eligibleBranchId: e.target.value })}
-              fullWidth
-            >
-              <MenuItem value="">All Branches</MenuItem>
-              {branches.map((b) => (
-                <MenuItem key={b.id} value={b.id}>
-                  {b.name}
-                </MenuItem>
-              ))}
-            </TextField>
-            <FormControlLabel
-              control={<Checkbox checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />}
-              label="Offer is Active"
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>Cancel</Button>
-          <Button variant="contained" onClick={() => saveMutation.mutate()} disabled={!form.title || saveMutation.isPending}>
-            Save Offer
-          </Button>
-        </DialogActions>
+              <Controller
+                name="eligibleBranchId"
+                control={control}
+                render={({ field }) => (
+                  <TextField select label="Eligible Branch" fullWidth {...field}>
+                    <MenuItem value="">All Branches</MenuItem>
+                    {branches.map((b) => (
+                      <MenuItem key={b.id} value={b.id}>
+                        {b.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
+              />
+              <Controller
+                name="isActive"
+                control={control}
+                render={({ field }) => (
+                  <FormControlLabel
+                    control={<Checkbox checked={field.value} onChange={(e) => field.onChange(e.target.checked)} />}
+                    label="Offer is Active"
+                  />
+                )}
+              />
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setDialogOpen(false)}>Cancel</Button>
+            <Button type="submit" variant="contained" disabled={saveMutation.isPending}>
+              {saveMutation.isPending ? 'Saving...' : 'Save Offer'}
+            </Button>
+          </DialogActions>
+        </form>
       </Dialog>
     </Box>
   );

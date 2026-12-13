@@ -6,7 +6,7 @@ export function KpiStatCard({
   value,
   subtitle,
   icon,
-  accentColor = '#B45309'
+  accentColor = '#4F46E5'
 }: {
   label: string;
   value: string | number;
@@ -15,7 +15,16 @@ export function KpiStatCard({
   accentColor?: string;
 }) {
   return (
-    <Card sx={{ height: '100%' }}>
+    <Card
+      className="hg-liquid-card"
+      sx={{
+        height: '100%',
+        '&:hover': {
+          transform: 'translateY(-2px)',
+          boxShadow: '0 14px 36px rgba(79, 70, 229, 0.14), inset 0 1px 0 rgba(255, 255, 255, 1)'
+        }
+      }}
+    >
       <CardContent>
         <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
           <Box>
@@ -33,9 +42,11 @@ export function KpiStatCard({
           </Box>
           <Box
             sx={{
-              p: 1.25,
-              borderRadius: 2.5,
-              bgcolor: `${accentColor}14`,
+              p: 1.35,
+              borderRadius: 3,
+              background: `linear-gradient(135deg, ${accentColor}22 0%, rgba(124, 58, 237, 0.14) 100%)`,
+              border: '1px solid rgba(255,255,255,0.8)',
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.9)',
               color: accentColor,
               display: 'flex'
             }}
