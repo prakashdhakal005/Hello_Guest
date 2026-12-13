@@ -34,6 +34,74 @@ services:
       - helloguest_pgadmin_dev:/var/lib/pgadmin
       - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
 
+  api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.api
+    container_name: helloguest-api-dev
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-helloguest};Username=${POSTGRES_USER:-helloguest_app};Password=${POSTGRES_PASSWORD:-dev_only_postgres_pw}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-DEV_ONLY_SIGNING_KEY_REPLACE_VIA_ENV_IN_PROD_32CHARS}
+      Jwt__Issuer: ${JWT_ISSUER:-https://api.helloguest.local}
+      Jwt__Audience: ${JWT_AUDIENCE:-https://app.helloguest.local}
+      QrSecurity__HmacKey: ${QR_HMAC_KEY:-DEV_ONLY_QR_HMAC_KEY_REPLACE_VIA_ENV_IN_PROD_32CHARS}
+      Cors__AllowedOrigins__0: http://localhost:5173
+      Auth__CookieSecure: "false"
+      Database__AutoMigrateAndSeed: "true"
+      Storage__UploadsRoot: /app/uploads
+    ports:
+      - "127.0.0.1:5000:8080"
+    volumes:
+      - helloguest_uploads_dev:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.worker
+    container_name: helloguest-worker-dev
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-helloguest};Username=${POSTGRES_USER:-helloguest_app};Password=${POSTGRES_PASSWORD:-dev_only_postgres_pw}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-DEV_ONLY_SIGNING_KEY_REPLACE_VIA_ENV_IN_PROD_32CHARS}
+      Jwt__Issuer: ${JWT_ISSUER:-https://api.helloguest.local}
+      Jwt__Audience: ${JWT_AUDIENCE:-https://app.helloguest.local}
+      QrSecurity__HmacKey: ${QR_HMAC_KEY:-DEV_ONLY_QR_HMAC_KEY_REPLACE_VIA_ENV_IN_PROD_32CHARS}
+
+  frontend:
+    build:
+      context: ../frontend/hello-guest-dashboard
+      dockerfile: Dockerfile.dev
+    container_name: helloguest-frontend-dev
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      VITE_API_PROXY_TARGET: http://api:8080
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ../frontend/hello-guest-dashboard/src:/app/src
+      - ../frontend/hello-guest-dashboard/index.html:/app/index.html
+
 volumes:
   helloguest_pgdata_dev:
   helloguest_pgadmin_dev:
+  helloguest_uploads_dev:

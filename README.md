@@ -23,18 +23,29 @@ HelloGuest/
 └── docs/
 ```
 
-## Quick Start (Local Development)
+## Quick Start (Full Docker Dev Stack — Recommended)
+
+Start **PostgreSQL, pgAdmin 4, API, Hangfire Worker, and React Frontend** in one command:
+
+```bash
+docker compose -f deployment/docker-compose.dev.yml up -d --build
+```
+
+- **Frontend Dashboard:** http://localhost:5173
+- **API & Swagger:** http://localhost:5000/swagger
+- **Hangfire Job Monitor (SuperAdmin):** http://localhost:5000/hangfire
+- **pgAdmin 4 Database UI:** http://localhost:5050
+
+## Alternative: Run Services Directly on Host
 
 1. Copy environment template:
    ```bash
    cp deployment/.env.example deployment/.env
    ```
-2. Start PostgreSQL and pgAdmin 4 via Docker Compose:
+2. Start only PostgreSQL and pgAdmin 4 via Docker Compose:
    ```bash
-   docker compose -f deployment/docker-compose.dev.yml up -d
+   docker compose -f deployment/docker-compose.dev.yml up -d postgres pgadmin
    ```
-   - PostgreSQL runs on `127.0.0.1:5432`
-   - pgAdmin 4 UI runs on `http://localhost:5050` (with **Hello Guest PostgreSQL** pre-registered)
 3. Run backend API and Worker:
    ```bash
    dotnet restore backend/HelloGuest.sln

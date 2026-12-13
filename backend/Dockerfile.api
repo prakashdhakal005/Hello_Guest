@@ -13,7 +13,8 @@ RUN dotnet publish HelloGuest.API/HelloGuest.API.csproj -c Release -o /app/publi
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends wget && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends wget && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /app/uploads && chown -R $APP_UID:$APP_UID /app/uploads
 USER $APP_UID
 COPY --from=build /app/publish .
 EXPOSE 8080
