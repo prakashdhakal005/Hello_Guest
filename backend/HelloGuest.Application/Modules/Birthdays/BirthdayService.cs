@@ -30,6 +30,11 @@ public interface IBirthdayService
     Task<int> ProcessDailyRemindersForRestaurantAsync(Guid restaurantId, CancellationToken ct);
 }
 
+public interface IBirthdayCheckJob
+{
+    Task ExecuteAsync(CancellationToken ct);
+}
+
 public sealed class BirthdayService : IBirthdayService
 {
     private readonly IAppDbContext _db;

@@ -23,42 +23,42 @@ HelloGuest/
 └── docs/
 ```
 
-## Quick Start (Full Docker Dev Stack — Recommended)
+## Quick Start (Local Code Debugging + Docker PostgreSQL / pgAdmin — Default)
 
-Start **PostgreSQL, pgAdmin 4, API, Hangfire Worker, and React Frontend** in one command:
+`deployment/docker-compose.dev.yml` starts **PostgreSQL (5432)** and **pgAdmin 4 (5050)** in Docker while keeping **API**, **Worker**, and **Frontend** running directly from source code on your machine for fast editing and breakpoint debugging:
 
-```bash
-docker compose -f deployment/docker-compose.dev.yml up -d --build
-```
+1. Start PostgreSQL and pgAdmin 4:
+   ```bash
+   docker compose -f deployment/docker-compose.dev.yml up -d
+   ```
+2. **Option A — Breakpoint Debugging (VS Code / Antigravity / Cursor):**
+   Open **Run and Debug (`Ctrl+Shift+D`)** and launch **`Debug Local Dev (API + Worker + Frontend)`** (or debug individual targets `Debug API`, `Debug Worker`, `Debug Frontend`).
+3. **Option B — Single-Command CLI Runner (Windows PowerShell):**
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File deployment/scripts/start-local-dev.ps1
+   ```
+4. **Option C — Run Each Process Manually in Separate Terminals:**
+   ```bash
+   dotnet run --project backend/HelloGuest.API
+   dotnet run --project backend/HelloGuest.Worker
+   cd frontend/hello-guest-dashboard && npm run dev
+   ```
 
 - **Frontend Dashboard:** http://localhost:5173
 - **API & Swagger:** http://localhost:5000/swagger
 - **Hangfire Job Monitor (SuperAdmin):** http://localhost:5000/hangfire
 - **pgAdmin 4 Database UI:** http://localhost:5050
 
-## Alternative: Run Services Directly on Host
+## Optional: Full Containerized Dev Stack
 
-1. Copy environment template:
-   ```bash
-   cp deployment/.env.example deployment/.env
-   ```
-2. Start only PostgreSQL and pgAdmin 4 via Docker Compose:
-   ```bash
-   docker compose -f deployment/docker-compose.dev.yml up -d postgres pgadmin
-   ```
-3. Run backend API and Worker:
-   ```bash
-   dotnet restore backend/HelloGuest.sln
-   dotnet run --project backend/HelloGuest.API
-   dotnet run --project backend/HelloGuest.Worker
-   ```
-4. Run frontend dashboard:
-   ```bash
-   cd frontend/hello-guest-dashboard
-   npm install
-   npm run dev
-   ```
-5. Run automated tests:
-   ```bash
-   dotnet test backend/HelloGuest.sln
-   ```
+If you want `api`, `worker`, and `frontend` running inside Docker containers too, use the `containers` profile:
+
+```bash
+docker compose -f deployment/docker-compose.dev.yml --profile containers up -d --build
+```
+
+## Automated Tests
+
+```bash
+dotnet test backend/HelloGuest.sln
+```

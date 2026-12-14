@@ -1,0 +1,53 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug API (HelloGuest.API)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-api",
+      "program": "${workspaceFolder}/backend/HelloGuest.API/bin/Debug/net10.0/HelloGuest.API.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/backend/HelloGuest.API",
+      "stopAtEntry": false,
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "http://localhost:5000"
+      },
+      "console": "internalConsole"
+    },
+    {
+      "name": "Debug Worker (HelloGuest.Worker)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-worker",
+      "program": "${workspaceFolder}/backend/HelloGuest.Worker/bin/Debug/net10.0/HelloGuest.Worker.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/backend/HelloGuest.Worker",
+      "stopAtEntry": false,
+      "env": {
+        "DOTNET_ENVIRONMENT": "Development"
+      },
+      "console": "internalConsole"
+    },
+    {
+      "name": "Debug Frontend (Vite + Chrome)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/frontend/hello-guest-dashboard/src",
+      "preLaunchTask": "frontend-dev"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Debug Local Dev (API + Worker + Frontend)",
+      "configurations": [
+        "Debug API (HelloGuest.API)",
+        "Debug Worker (HelloGuest.Worker)",
+        "Debug Frontend (Vite + Chrome)"
+      ],
+      "stopAll": true
+    }
+  ]
+}

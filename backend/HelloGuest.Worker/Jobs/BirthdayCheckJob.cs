@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace HelloGuest.Worker.Jobs;
 
-public sealed class BirthdayCheckJob
+public sealed class BirthdayCheckJob : IBirthdayCheckJob
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<BirthdayCheckJob> _logger;

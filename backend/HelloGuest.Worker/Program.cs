@@ -23,7 +23,7 @@ builder.Services.AddSerilog((ctx, lc) => lc
 
 builder.Services.AddHelloGuestCore(builder.Configuration);
 builder.Services.AddScoped<ICurrentUser, WorkerSystemUser>();
-builder.Services.AddScoped<BirthdayCheckJob>();
+builder.Services.AddScoped<IBirthdayCheckJob, BirthdayCheckJob>();
 
 var conn = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is required for Worker.");
@@ -46,7 +46,7 @@ dbLogSink.AttachScopeFactory(host.Services.GetRequiredService<IServiceScopeFacto
 using (var scope = host.Services.CreateScope())
 {
     var recurringJobs = scope.ServiceProvider.GetRequiredService<IRecurringJobManager>();
-    recurringJobs.AddOrUpdate<BirthdayCheckJob>(
+    recurringJobs.AddOrUpdate<IBirthdayCheckJob>(
         "hourly-birthday-reminder-check",
         job => job.ExecuteAsync(CancellationToken.None),
         "5 * * * *");
